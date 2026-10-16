@@ -1003,20 +1003,25 @@ async function ejecutarImportarCatalogo(c, yo, opciones = {}) {
     const comuna = texto(e.comuna, 80);
     const clave = claveNombreComuna(nombre, comuna);
     const porClave = porNombre.get(clave);
+    // Monte Carmelo: siempre refrescar la ficha principal (ancla de «Cerca de ti»)
+    if (normBusca(nombre) === nombreMonteCarmelo) {
+      await refrescarUbicacionCatalogo(c, PARROQUIA_DEFECTO, e, comuna);
+      porNombre.set(clave, { slug: PARROQUIA_DEFECTO, nombre, comuna });
+    }
     if (porClave || reservados.has('clave:' + clave)) {
       omitidas++;
-      if (porClave) await refrescarUbicacionCatalogo(c, porClave.slug, e, comuna);
+      if (porClave && porClave.slug !== PARROQUIA_DEFECTO) {
+        await refrescarUbicacionCatalogo(c, porClave.slug, e, comuna);
+      }
       if (!sinFotos && porClave && !porClave.portada && e.fotoUrl) pendientesFoto.push({ slug: porClave.slug, url: e.fotoUrl });
       continue;
     }
-    // Monte Carmelo: actualizar la ficha principal aunque la comuna en D1 aún no coincida
+    // Si no hay ficha por nombre+comuna pero sí la principal, no crear duplicado
     if (normBusca(nombre) === nombreMonteCarmelo) {
       const mc = await c.db.prepare('SELECT slug FROM parroquias WHERE slug = ?').bind(PARROQUIA_DEFECTO).first();
       if (mc) {
         omitidas++;
-        await refrescarUbicacionCatalogo(c, PARROQUIA_DEFECTO, e, comuna);
         reservados.add('clave:' + clave);
-        porNombre.set(clave, { slug: PARROQUIA_DEFECTO, nombre, comuna });
         continue;
       }
     }
