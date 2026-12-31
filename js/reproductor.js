@@ -2,7 +2,7 @@
  * reproductor.js — Reproductor de la Biblioteca (reproductor.html), sin sesión. Con el aspecto del editor
  * («YouTube Music»): menú a la izquierda (abajo en el celular), carátulas, la cola a la derecha y la barra abajo.
  *
- *  - Ver en HTML (#html): índice fijo por tiempo litúrgico, ciclo y momento de la misa; la lista, la canción
+ *  - Ver en HTML (#html): índice fijo con Todas, los momentos de la misa, tiempos y ciclos; la lista, la canción
  *    con letra y acordes, y volver al listado o al menú sin perder el índice.
  *  - Lecturas (#lecturas): las de la misa abierta (con fecha) o las de hoy, con selector de día. Solo lectura.
  *  - Inicio: el próximo domingo y estanterías (cancioneros de misa, tus listas, sugeridas, cada momento), y
@@ -3634,19 +3634,34 @@ function dejarVivo(limpiarHash = true) {
 }
 
 // ============ VER EN HTML ============
-// Índice fijo: tiempos, ciclos y carpetas de Momentos litúrgicos. Una canción va a un tiempo si tiene
-// esa etiqueta o está en Tiempos litúrgicos/<tiempo>; a un ciclo si el título o las etiquetas dicen
-// «ciclo A/B/C»; a un momento si está en esa carpeta, o (sin carpeta) si tiene la etiqueta del momento.
+// Índice fijo: Todas, momentos de la misa (misma familia que cancionerocatolico.cl), tiempos y ciclos.
+// Una canción va a un tiempo si tiene esa etiqueta o está en Tiempos litúrgicos/<tiempo>; a un ciclo si
+// el título o las etiquetas dicen «ciclo A/B/C»; a un momento por su carpeta, o (sin carpeta) por la etiqueta.
 
 const HTML_TIEMPOS = ["Adviento", "Navidad", "Tiempo ordinario", "Cuaresma", "Semana Santa", "Pascua", "Pentecostés"];
-const HTML_ORDEN_MOMENTOS = ["Entrada", "Perdón", "Acto penitencial", "Gloria", "Salmos", "Salmo responsorial",
-  "Leccionales", "Aleluya", "Post evangelio", "Ofertorio", "Santo", "Padrenuestro", "Padre Nuestro", "Paz",
-  "Cordero", "Cordero de Dios", "Comunión", "Acción de gracias", "Salida", "Marianos", "Canto a María",
-  "Espíritu Santo", "Matrimonio", "Rosario", "Liturgias especiales"];
-const ALIAS_MOMENTO_HTML = {
-  salmos: "Salmo responsorial", perdon: "Acto penitencial", marianos: "Canto a María",
-  cordero: "Cordero de Dios", padrenuestro: "Padre Nuestro"
-};
+const HTML_MOMENTOS = [
+  { nombre: "Entrada", carpetas: ["Entrada"], sinonimos: ["Entrada"] },
+  { nombre: "Perdón", carpetas: ["Perdón", "Acto penitencial"],
+    sinonimos: ["Perdón", "Acto penitencial", "Señor ten piedad (Kyrie)", "Señor ten piedad", "Piedad", "Kyrie"] },
+  { nombre: "Gloria", carpetas: ["Gloria"], sinonimos: ["Gloria"] },
+  { nombre: "Salmo", carpetas: ["Salmos", "Salmo", "Salmo responsorial"],
+    sinonimos: ["Salmos", "Salmo", "Salmo responsorial"] },
+  { nombre: "Aleluya", carpetas: ["Aleluya"], sinonimos: ["Aleluya", "Aclamación al Evangelio", "Aclamación"] },
+  { nombre: "Post evangelio", carpetas: ["Leccionales", "Post evangelio"],
+    sinonimos: ["Leccionales", "Leccional", "Post evangelio", "Postevangelio", "Después del Evangelio"] },
+  { nombre: "Ofertorio", carpetas: ["Ofertorio"],
+    sinonimos: ["Ofertorio", "Presentación de los dones", "Ofrenda", "Ofrendas"] },
+  { nombre: "Santo", carpetas: ["Santo"], sinonimos: ["Santo", "Sanctus"] },
+  { nombre: "Padre nuestro", carpetas: ["Padrenuestro", "Padre Nuestro"],
+    sinonimos: ["Padrenuestro", "Padre Nuestro"] },
+  { nombre: "Paz", carpetas: ["Paz"], sinonimos: ["Paz", "Saludo de la paz"] },
+  { nombre: "Comunión", carpetas: ["Comunión"], sinonimos: ["Comunión"] },
+  { nombre: "Reflexión", carpetas: ["Reflexión", "Reflexion", "Meditación"],
+    sinonimos: ["Reflexión", "Meditación"] },
+  { nombre: "Marianos", carpetas: ["Marianos", "Canto a María"],
+    sinonimos: ["Marianos", "Mariano", "Canto a María", "María", "Virgen"] }
+];
+const momentoHtmlDef = (nombre) => HTML_MOMENTOS.find((m) => tagNorm(m.nombre) === tagNorm(nombre));
 
 const rutasCancion = (c) => {
   const out = [];
@@ -3673,43 +3688,49 @@ const carpetasMomentoHtml = (c) => {
   }
   return out;
 };
-const tagDeMomentoHtml = (c, momento) => {
-  const alias = ALIAS_MOMENTO_HTML[tagNorm(momento)] || momento;
-  if (lit.esDelMomento(c, alias) || lit.esDelMomento(c, momento)) return true;
-  if (tagNorm(momento) === "marianos")
+const tagDeMomentoHtml = (c, def) => {
+  if (def.sinonimos.some((s) => lit.esDelMomento(c, s) || tieneTagHtml(c, s))) return true;
+  if (tagNorm(def.nombre) === "marianos")
     return (c.etiquetas || []).some((t) => /marian/i.test(t)) || lit.esDelMomento(c, "Canto a María");
-  return tieneTagHtml(c, momento);
+  if (tagNorm(def.nombre) === "post evangelio")
+    return (c.etiquetas || []).some((t) => /leccional|post ?evangelio|despues del evangelio/.test(tagNorm(t)));
+  return false;
 };
-const momentosHtmlDe = (c, nombres) => {
-  const deCarpeta = carpetasMomentoHtml(c);
-  if (deCarpeta.length) return deCarpeta;
-  if (rutasCancion(c).length) return [];
-  return nombres.filter((m) => tagDeMomentoHtml(c, m));
+const tituloNormHtml = (c) => tagNorm(c.titulo || "");
+const esAclamacionHtml = (c) => {
+  const t = tituloNormHtml(c);
+  if ((c.etiquetas || []).some((e) => /aclamacion al evangelio|aclamacion memorial/.test(tagNorm(e)))) return true;
+  if (/^(gloria a ti|gloria honor a ti|te alabamos cristo)/.test(t)) return true;
+  if (/anunciamos tu muerte|cada vez que comemos|^cada vez$|por tu cruz|tu muerte anunciamos/.test(t)) return true;
+  return false;
 };
-const claveCarpetaHtml = (m) => lit.claveMomento(ALIAS_MOMENTO_HTML[tagNorm(m)] || m);
-const nombresMomentosHtml = () => {
-  const set = new Set();
-  for (const c of st.biblioteca) carpetasMomentoHtml(c).forEach((m) => set.add(m));
-  const carpetas = [...set];
-  const hayCarpeta = (nombre) => carpetas.some((f) => tagNorm(f) === tagNorm(nombre) || claveCarpetaHtml(f) === claveCarpetaHtml(nombre));
-  for (const c of st.biblioteca) {
-    if (rutasCancion(c).length) continue;
-    for (const m of lit.MOMENTOS_MISA) if (tagDeMomentoHtml(c, m) && !hayCarpeta(m)) set.add(m);
-  }
-  const orden = (n) => {
-    const i = HTML_ORDEN_MOMENTOS.findIndex((x) => tagNorm(x) === tagNorm(n));
-    return i < 0 ? 999 : i;
-  };
-  return [...set].sort((a, b) => orden(a) - orden(b) || a.localeCompare(b, "es"));
+const deLeccionalesHtml = (c) => {
+  const moms = carpetasMomentoHtml(c);
+  if (moms.some((m) => tagNorm(m) === "leccionales" || tagNorm(m) === "post evangelio")) return true;
+  if (rutasCancion(c).length) return false;
+  return tagDeMomentoHtml(c, momentoHtmlDef("Post evangelio"));
+};
+const deReflexionHtml = (c) => {
+  if (carpetasMomentoHtml(c).some((m) => /^(reflexion|meditacion)$/.test(tagNorm(m)))) return true;
+  if (!rutasCancion(c).length && (c.etiquetas || []).some((t) => /^(reflexion|meditacion)$/.test(tagNorm(t)))) return true;
+  if (!deLeccionalesHtml(c) || esAclamacionHtml(c)) return false;
+  return true;
+};
+const deMomentoHtml = (c, nombre) => {
+  if (tagNorm(nombre) === "reflexion") return deReflexionHtml(c);
+  const def = momentoHtmlDef(nombre);
+  if (!def) return false;
+  const moms = carpetasMomentoHtml(c);
+  if (moms.length) return moms.some((m) => def.carpetas.some((x) => tagNorm(x) === tagNorm(m)));
+  if (rutasCancion(c).length) return false;
+  return tagDeMomentoHtml(c, def);
 };
 const cancionesDeHtml = (nav) => {
   const lista = st.biblioteca.filter((c) => {
+    if (nav.grupo === "todas") return true;
     if (nav.grupo === "tiempo") return deTiempoHtml(c, nav.nombre);
     if (nav.grupo === "ciclo") return deCicloHtml(c, nav.nombre);
-    if (nav.grupo === "momento") {
-      const moms = momentosHtmlDe(c, nombresMomentosHtml());
-      return nav.nombre === "Otros" ? !moms.length : moms.some((m) => tagNorm(m) === tagNorm(nav.nombre));
-    }
+    if (nav.grupo === "momento") return deMomentoHtml(c, nav.nombre);
     return false;
   });
   return lista.sort((a, b) => String(a.titulo).localeCompare(String(b.titulo), "es"));
@@ -3727,7 +3748,7 @@ function parseHashHtml(valor) {
   if (!valor) return { tipo: "menu" };
   const partes = valor.split("/");
   if (partes[0] === "cancion") return { tipo: "cancion", id: decHash(partes.slice(1).join("/")) };
-  if (["tiempo", "ciclo", "momento"].includes(partes[0])) {
+  if (["tiempo", "ciclo", "momento", "todas"].includes(partes[0])) {
     const nombre = decHash(partes[1] || "");
     if (!nombre) return { tipo: "menu" };
     if (partes[2]) return { tipo: "cancion", id: decHash(partes.slice(2).join("/")), grupo: partes[0], nombre };
@@ -3760,7 +3781,6 @@ let turnoHtml = 0;
 let htmlAudioId = "";
 
 function pintarMenuHtml() {
-  const momentos = nombresMomentosHtml();
   const cuenta = (fn) => st.biblioteca.filter(fn).length;
   const chip = (grupo, nombre, n) =>
     `<button type="button" class="rp-html-item" data-html-grupo="${esc(grupo)}" data-html-nombre="${esc(nombre)}">${esc(nombre)} <small>${n}</small></button>`;
@@ -3768,22 +3788,21 @@ function pintarMenuHtml() {
     ? `<section class="rp-html-grupo"><h3>${esc(titulo)}</h3><div class="rp-html-items">${items.join("")}</div></section>` : "";
   $("#rp-html").innerHTML = `<div class="rp-html-menu">
       <h2>Ver en HTML</h2>
-      <p class="rp-aviso">Elegí un tiempo litúrgico, un ciclo o un momento de la misa. La lista se abre aquí; al volver, el índice sigue igual.</p>
+      <p class="rp-aviso">Elegí Todas, un momento de la misa, un tiempo litúrgico o un ciclo. La lista se abre aquí; al volver, el índice sigue igual.</p>
       ${st.biblioteca.length ? "" : `<p class="rp-aviso">${$("#rp-estado-bib")?.textContent || "Cargando la Biblioteca…"}</p>`}
+      ${grupo("Canciones", [chip("todas", "Todas", st.biblioteca.length)])}
+      ${grupo("Momentos de la misa", HTML_MOMENTOS.map((m) =>
+        chip("momento", m.nombre, cuenta((c) => deMomentoHtml(c, m.nombre)))))}
       ${grupo("Tiempos litúrgicos", HTML_TIEMPOS.map((t) => chip("tiempo", t, cuenta((c) => deTiempoHtml(c, t)))))}
       ${grupo("Ciclos", ["A", "B", "C"].map((l) =>
         `<button type="button" class="rp-html-item" data-html-grupo="ciclo" data-html-nombre="${l}">Ciclo ${l} <small>${cuenta((c) => deCicloHtml(c, l))}</small></button>`))}
-      ${grupo("Momentos de la misa", [
-        ...momentos.map((m) => chip("momento", m, cuenta((c) => momentosHtmlDe(c, momentos).some((x) => tagNorm(x) === tagNorm(m))))),
-        chip("momento", "Otros", cuenta((c) => !momentosHtmlDe(c, momentos).length))
-      ])}
     </div>`;
 }
 
 function pintarListaHtml(nav) {
   const lista = cancionesDeHtml(nav);
   const titulo = nav.grupo === "ciclo" ? "Ciclo " + nav.nombre : nav.nombre;
-  const sobre = nav.grupo === "tiempo" ? "Tiempo litúrgico" : nav.grupo === "ciclo" ? "Ciclo" : "Momento de la misa";
+  const sobre = nav.grupo === "todas" ? "Biblioteca" : nav.grupo === "tiempo" ? "Tiempo litúrgico" : nav.grupo === "ciclo" ? "Ciclo" : "Momento de la misa";
   $("#rp-html").innerHTML = `<div class="rp-html-lista">
       <div class="rp-html-cabeza">
         <button type="button" class="rp-btn" data-html-volver="menu">Volver al menú</button>

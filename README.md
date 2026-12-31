@@ -675,15 +675,19 @@ de reproducción abajo con la carátula. El acento del tema **Noche** es el colo
   domingo, las del tiempo litúrgico y las de cada momento; la última es **Canto a María**, ordenada según el
   tiempo (villancicos en Navidad, la Dolorosa en Cuaresma…). Tocar una tarjeta hace sonar esa estantería desde
   esa canción.
-- **Ver en HTML** (`#html`): índice fijo para quien viene de un cancionero tradicional. Tres grupos:
-  **Tiempos litúrgicos** (Adviento, Navidad, Tiempo ordinario, Cuaresma, Semana Santa, Pascua, Pentecostés),
-  **Ciclos** A, B y C, y **Momentos de la misa** (las carpetas de la nube `Momentos litúrgicos/Entrada`,
-  `Comunión`… y al final **Otros**). Tocar un grupo muestra la lista alfabética; tocar una canción abre la
-  letra y los acordes en esta misma vista, con el audio si lo tiene. **Volver al listado** y **Volver al
-  menú** dejan el índice a mano. Una canción entra en un tiempo si tiene esa etiqueta o está en
-  `Tiempos litúrgicos/<tiempo>`; en un ciclo si el título o las etiquetas dicen «ciclo A», «ciclo B» o
-  «ciclo C»; en un momento si está en esa carpeta, o, si no tiene carpeta, si lleva la etiqueta del momento.
-  **Otros** reúne las que no caen en ningún momento. En el celular la pestaña dice **HTML**.
+- **Ver en HTML** (`#html`): índice fijo para quien viene de un cancionero tradicional, al lado de
+  **Lecturas**. Empieza con **Todas** (toda la Biblioteca) y los momentos **Entrada, Perdón, Gloria, Salmo,
+  Aleluya, Post evangelio, Ofertorio, Santo, Padre nuestro, Paz, Comunión, Reflexión, Marianos**, con la
+  misma clasificación que cancionerocatolico.cl: Salmo usa la carpeta `Salmos`; Post evangelio usa
+  `Leccionales` (en ese sitio, «Respuestas al Evangelio»); Reflexión reúne las leccionales de meditación
+  después de la Palabra. Debajo siguen **Tiempos litúrgicos** (Adviento, Navidad, Tiempo ordinario,
+  Cuaresma, Semana Santa, Pascua, Pentecostés) y **Ciclos** A, B y C. Tocar un grupo muestra la lista
+  alfabética; tocar una canción abre la letra y los acordes en esta misma vista, con el audio si lo tiene.
+  **Volver al listado** y **Volver al menú** dejan el índice a mano. Una canción entra en un tiempo si
+  tiene esa etiqueta o está en `Tiempos litúrgicos/<tiempo>`; en un ciclo si el título o las etiquetas
+  dicen «ciclo A», «ciclo B» o «ciclo C»; en un momento si está en esa carpeta, o, si no tiene carpeta, si
+  lleva la etiqueta del momento. Cordero, Salida, Espíritu Santo y el resto se ven en **Todas**. En el
+  celular la pestaña dice **HTML**.
 - **Canciones**: el buscador de la Biblioteca (título, frase de la letra, autor o etiqueta) y **Solo con
   audio o video**. Tocar una canción la hace sonar; la cola es la lista que se está viendo. **+** la agrega a una
   lista.
