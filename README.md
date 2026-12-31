@@ -310,15 +310,15 @@ hoja blanca); solo el Atril es oscuro. Con la música de la parroquia:
   completo en el editor, en la canción que se estaba mirando. También desde Inicio o **Archivo → Abrir →
   Cancionero de misa…**.
 - Ahí se cambia el tono, la **cejilla** (por ejemplo de 1 a 3), la velocidad del audio y la del desplazamiento.
-  Las canciones cambiadas se marcan ● y **Guardar en la misa** (Ctrl+S) los guarda **solo en ese cancionero de
-  misa** (`guardarMisa`, campos `desplazamiento`, `capo`, `velocidad` y `scroll` de cada canción): la canción
-  de la Biblioteca no cambia. Misas se actualiza sola si está abierta en el mismo navegador
+  Las canciones cambiadas se marcan ● y **Guardar cambios** (Ctrl+S) deja la letra, los acordes y el audio
+  en la Biblioteca, para que se vean en cualquier equipo, y en ese cancionero de misa el tono, la cejilla y
+  las velocidades (`guardarMisa`, campos `desplazamiento`, `capo`, `velocidad` y `scroll`). Misas se actualiza sola si está abierta en el mismo navegador
   (`localStorage` `mc-misa-guardada`) y muestra «Capo N · 0,9×» en cada canción; el reproductor usa esa velocidad.
 - **Cambiar una canción**: **⇄** en una canción del cancionero de misa (en la cola de la derecha), doble clic o
   **Archivo → Cambiar esta canción en la misa…** abre la Biblioteca con las canciones de ese momento, ordenadas
   según el tiempo litúrgico y la celebración (con **Toda la Biblioteca** y el buscador se elige cualquiera). La
   elegida reemplaza a la anterior en el mismo lugar y pregunta **¿Guardar el cambio en la misa ahora?**; si no,
-  queda marcada ● hasta **Guardar en la misa** (`mcCambiarCancion` en `editor/js/nube.js`). Si el cancionero ya
+  queda marcada ● hasta **Guardar cambios** (`mcCambiarCancion` en `editor/js/nube.js`). Si el cancionero ya
   estaba publicado, su página se actualiza al volver a **Publicar** en Misas.
 - Al agregar una canción de la Biblioteca a la misa, el momento se elige de una lista agrupada (los de la misa,
   los de cada celebración) o se escribe uno nuevo (**Otro**), y va en su lugar (`posicionMomento`).
@@ -764,7 +764,8 @@ En el menú, junto a **Pantalla**, el botón **Editor** abre el editor. Mientras
 que la cuenta puede editar, dice **Editar esta canción** (en el color de acento) y abre el cancionero en el
 editor, en modo **Editar**, en la canción que suena y en el tono de Sonando
 (`/editor/?misa=<id>&foco=<momento>.<canción>&editar=1&tono=<semitonos sobre el de la misa>`,
-`mcAbrirMisaDeUrl` → `mcEditarEnTono`); **Guardar en la misa** deja el cambio para todo el coro. Con otra
+`mcAbrirMisaDeUrl` → `mcEditarEnTono`); **Guardar cambios** deja la letra, los acordes y el audio en la
+Biblioteca para todos los equipos, y el tono en esa misa. Con otra
 canción sonando (una lista, una misa sin permiso, la Biblioteca) dice **Editar esta canción** y la abre como
 vista previa en modo Editar (`/editor/?cancion=<id>&tono=<semitonos>`, `ytmAbrirParaEditar`), traspuesta al
 tono de Sonando; si ya estaba en el cancionero del editor, abre su pestaña. Al abrir se limpia la URL.

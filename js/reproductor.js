@@ -1182,7 +1182,7 @@ function pintarBotonEditor() {
     : it ? "/editor/?cancion=" + encodeURIComponent(it.cancionId) + (it.desplazamiento ? "&tono=" + it.desplazamiento : "")
     : "/editor/";
   b.classList.toggle("con-misa", !!it);
-  b.title = misa ? "Editar la canción que suena dentro de su cancionero, en el tono de Sonando: «Guardar en la misa» lo deja para todo el coro"
+  b.title = misa ? "Editar la canción que suena: «Guardar cambios» deja la letra, los acordes y el audio para todos, y el tono en esta misa"
     : it ? "Abrir la canción que suena en el editor, en el tono de Sonando"
     : "Editar canciones y audios, transponer, grabar, partituras y tablaturas";
   b.querySelector(".rp-no-celular").textContent = it ? "Editar esta canción" : "Editor";
@@ -3927,7 +3927,15 @@ function conectar() {
   document.addEventListener("visibilitychange", () => {
     pedirPantalla();
     if (document.hidden) guardarSonando();
-    else pintarBarra();
+    else {
+      pintarBarra();
+      // Al volver de editar, se pide otra vez la letra y el audio: otro equipo tiene que ver lo guardado
+      st.textos.clear();
+      const item = st.cola?.items[st.indice];
+      const entrada = item && st.porId.get(item.cancionId);
+      if (item && entrada && (st.vista === "sonando" || st.vista === "reproduciendo")) pintarLetra(item, entrada);
+      cargarBiblioteca();
+    }
     if (!st.vivo || st.vivo.terminado) return;
     if (document.hidden) clearTimeout(st.vivo.reloj);
     else consultarVivo();

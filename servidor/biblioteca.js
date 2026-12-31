@@ -228,7 +228,18 @@ async function desvincularAudio(c, d) {
 export async function registrarEnBiblioteca(c, items, comunidad, u, { regenerar = true } = {}) {
   const hechas = [];
   for (const it of items) {
-    const id = 'c-' + slug(it.cab.titulo);
+    const idTitulo = 'c-' + slug(it.cab.titulo);
+    // Si el editor manda el id de la canción abierta, se actualiza esa: un título corregido no crea otra
+    // y deja la anterior (la que siguen usando las misas) como estaba.
+    let id = idTitulo;
+    if (it.id && it.id !== idTitulo) {
+      const porId = await leerCancion(c, String(it.id));
+      if (porId) {
+        const choque = await leerCancion(c, idTitulo);
+        if (choque) throw new ErrorApi('Ya hay otra canción «' + it.cab.titulo + '» en la Biblioteca. Ponle otro título.');
+        id = String(it.id);
+      }
+    }
     const previo = await leerCancion(c, id);
     const previa = previo && previo.e;
     // Una canción de otra parroquia con el mismo título no se pisa: se usa la que ya está
@@ -281,15 +292,21 @@ async function subirCancion(c, d) {
     }
   }
   const comunidad = esComunidad(c, d.comunidad) ? d.comunidad : (u.comunidad || '');
-  const item = { texto, cab: cabeceraMd(texto, d.nombre), audios };
+  const item = { texto, cab: cabeceraMd(texto, d.nombre), audios, id: String(d.id || '') };
+  const previoId = item.id ? await leerCancion(c, item.id) : null;
+  const previoTitulo = previoId ? null : await leerCancion(c, 'c-' + slug(item.cab.titulo));
+  const existente = (previoId || previoTitulo)?.e;
+  if (existente) exigirEditarCancion(c, u, existente);
   const partes = partesCarpeta(d.carpeta);
   if (partes) {
     item.rutaCarpeta = partes.join('/');
     item.nombreMd = nombreArchivoLimpio(d.nombre || slug(item.cab.titulo) + '.md');
   }
   const [e] = await registrarEnBiblioteca(c, [item], comunidad, u, { regenerar: false });
-  if (!puedeEditarCancion(c, u, e) && (e.parroquia || PARROQUIA_DEFECTO) !== c.slug) {
-    throw new ErrorApi('Ya hay una canción «' + e.titulo + '» de otra parroquia en la Biblioteca. Ponele otro título (por ejemplo, con el autor).');
+  if (!puedeEditarCancion(c, u, e)) {
+    throw new ErrorApi((e.parroquia || PARROQUIA_DEFECTO) !== c.slug
+      ? 'Ya hay una canción «' + e.titulo + '» de otra parroquia en la Biblioteca. Ponele otro título (por ejemplo, con el autor).'
+      : 'No tenés permiso para modificar esta canción');
   }
   // Los audios subidos reemplazan en el .md a su ruta local (misma etiqueta title) por su enlace
   const sinEnlace = audios.filter((a) => a.fileId && texto.indexOf(a.fileId) < 0);

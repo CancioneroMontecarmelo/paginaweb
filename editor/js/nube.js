@@ -474,19 +474,67 @@ async function mcDocDeBiblioteca(id) {
   const d = makeDoc({ ...data, title: data.title || r.cancion?.titulo || 'Sin título' });
   addBibSheets(d, r.cancion?.partituras || []);
   d.bibId = id;
+  d.bibCapos = { ...(d.capos || {}) };
+  const tonoBib = detectKey(d.text);
+  d.bibTono = tonoBib ? tonoBib.idx : null;
+  d.bibTexto = d.text;
+  d.bibTitulo = d.title;
+  d.bibAudios = d.audios.map(a => a.src).join('|');
+  d.bibTags = (d.tags || []).join();
+  d.bibLetra = d.credits?.letra || '';
+  d.bibMusica = d.credits?.musica || '';
+  d.bibHojas = d.sheets.map(h => h.src).join('|');
   markClean(d);
   return d;
 }
 
-async function mcGuardarCancion() {
-  if (!mcConfigurado()) return;
+const mcIdBiblioteca = d => d?.mc?.cancionId || d?.bibId || '';
+
+// En un cancionero de misa la letra se ve en el tono de esa misa. La Biblioteca guarda el tono original.
+function mcTextoBiblioteca(d) {
+  const tono = d?.mc?.tonoOriginal ?? d?.bibTono;
+  if (tono == null) return d.text;
+  const key = detectKey(d.text);
+  if (!key) return d.text;
+  const delta = signedSemis(key.idx - tono);
+  return delta ? transposeText(d.text, -delta, keyPrefersFlats(tono, key.minor)) : d.text;
+}
+
+function mcDocParaBiblioteca(d) {
+  return { ...d, text: mcTextoBiblioteca(d), capos: d.mc && d.bibCapos ? d.bibCapos : d.capos, sheets: [] };
+}
+
+function mcBibliotecaCambiada(d) {
+  if (!d || isBlank(d) || !isDirty(d)) return false;
+  if (d.bibTexto == null) return true;
+  const tono = d.mc?.tonoOriginal ?? d.bibTono;
+  const key = detectKey(d.text);
+  const delta = tono != null && key ? signedSemis(key.idx - tono) : 0;
+  // El tono de la misa no cuenta como cambio de la Biblioteca: se compara con la letra ya transpuesta
+  const esperado = delta ? transposeText(d.bibTexto, delta, keyPrefersFlats(key.idx, key.minor)) : d.bibTexto;
+  return d.title !== d.bibTitulo
+    || d.text !== esperado
+    || d.audios.map(a => a.src).join('|') !== d.bibAudios
+    || (d.tags || []).join() !== (d.bibTags || '')
+    || (d.credits?.letra || '') !== (d.bibLetra || '')
+    || (d.credits?.musica || '') !== (d.bibMusica || '')
+    || d.sheets.map(h => h.src).join('|') !== (d.bibHojas || '');
+}
+
+function mcOlvidarBiblioteca() {
+  if (typeof ytmBibPromesa !== 'undefined') ytmBibPromesa = null;
+}
+
+async function mcGuardarCancion(opts = {}) {
+  if (opts instanceof Event) opts = {};
+  if (!mcConfigurado()) return false;
   syncFromEditor();
-  const d = cur();
-  if (isBlank(d)) { toast('La canción está vacía'); return; }
+  const d = opts.d || cur();
+  if (isBlank(d)) { toast('La canción está vacía'); return false; }
   const titulo = d.title.trim();
-  if (!titulo) { toast('Escribe el título de la canción antes de guardarla', 4000); titleEl.focus(); return; }
-  const s = await mcEntrar('Para guardar la canción en la Biblioteca de la parroquia entra con tu cuenta de Google.');
-  if (!s) return;
+  if (!titulo) { toast('Escribe el título de la canción antes de guardarla', 4000); titleEl.focus(); return false; }
+  const s = opts.sesion || await mcEntrar('Para guardar la canción en la Biblioteca de la parroquia entra con tu cuenta de Google.');
+  if (!s) return false;
   if (s.rol === 'visitante') {
     showModal({
       title: 'Biblioteca de la parroquia',
@@ -494,20 +542,22 @@ async function mcGuardarCancion() {
         <p class="hint">Pídeselos al administrador de la parroquia. Mientras tanto puedes guardarla en este equipo.</p>`,
       buttons: [{ label: 'Cerrar' }, { label: 'Guardar en este equipo…', primary: true, onClick: () => { setTimeout(() => saveSong(true)); } }]
     });
-    return;
+    return false;
   }
   let previa = null;
   try {
-    previa = ((await mcLeerPublico({ accion: 'biblioteca' })).canciones || []).find(c => c.id === mcIdCancion(titulo)) || null;
-  } catch (e) { mcError('No se pudo guardar en la Biblioteca', e); return; }
-  if (previa && !previa.soloAudio) {
+    const lista = (await mcLeerPublico({ accion: 'biblioteca' })).canciones || [];
+    const idAbierto = mcIdBiblioteca(d);
+    previa = (idAbierto && lista.find(c => c.id === idAbierto)) || lista.find(c => c.id === mcIdCancion(titulo)) || null;
+  } catch (e) { mcError('No se pudo guardar en la Biblioteca', e); return false; }
+  if (!opts.reemplazar && previa && !previa.soloAudio) {
     const seguir = await showModal({
       title: 'Ya está en la Biblioteca',
-      body: `<p>Ya hay una canción <b>«${escapeHtml(previa.titulo)}»</b> en la Biblioteca. ¿Reemplazar su letra y acordes con los de esta pestaña?</p>
-        <p class="hint">Los audios de esta pestaña reemplazan a los que tenía en la Biblioteca. Si es otra canción, cancela y cámbiale el título.</p>`,
+      body: `<p>Ya hay una canción <b>«${escapeHtml(previa.titulo)}»</b> en la Biblioteca. ¿Reemplazar su letra, acordes y audios con los de esta pestaña?</p>
+        <p class="hint">Así la ven todos los equipos. Si es otra canción, cancela y cámbiale el título.</p>`,
       buttons: [{ label: 'Cancelar' }, { label: 'Reemplazar', primary: true, value: true }]
     });
-    if (!seguir) return;
+    if (!seguir) return false;
   }
   // Sin audios en la pestaña: no borrar los de la Biblioteca sin preguntar
   let conservarPrevios = false;
@@ -521,7 +571,7 @@ async function mcGuardarCancion() {
         { label: 'Quitar todos', primary: true, value: 'quitar' }
       ]
     });
-    if (!eleccion) return;
+    if (!eleccion) return false;
     conservarPrevios = eleccion === 'conservar';
   }
 
@@ -582,11 +632,25 @@ async function mcGuardarCancion() {
     }
     avance('Guardando la canción en la Biblioteca…', locales.length / (locales.length + 1));
     // Las partituras y tablaturas no van en el .md: quedan en la canción de la Biblioteca (cancion.partituras)
+    const lib = mcDocParaBiblioteca(d);
     const r = await mcApi('subirCancion', {
-      token: s.token, md: buildMarkdown({ ...d, sheets: [] }, enMd), nombre: titulo + '.md', comunidad: previa?.comunidad || s.comunidad || '', audios: enviados
+      token: s.token, md: buildMarkdown(lib, enMd), nombre: titulo + '.md', id: previa?.id || mcIdBiblioteca(d),
+      comunidad: previa?.comunidad || s.comunidad || '', audios: enviados
     });
     const hojas = await mcSubirHojas(d, r.cancion, s.token, avance);
+    d.bibId = (hojas.cancion || r.cancion).id;
+    if (!d.mc) d.bibCapos = { ...(d.capos || {}) };
+    d.bibTexto = mcTextoBiblioteca(d);
+    d.bibTitulo = d.title;
+    d.bibAudios = d.audios.map(a => a.src).join('|');
+    d.bibTags = (d.tags || []).join();
+    d.bibLetra = d.credits?.letra || '';
+    d.bibMusica = d.credits?.musica || '';
+    d.bibHojas = d.sheets.map(h => h.src).join('|');
+    const tonoBib = detectKey(d.bibTexto);
+    if (tonoBib) d.bibTono = tonoBib.idx;
     markClean(d);
+    mcOlvidarBiblioteca();
     refresh();
     dlg.close();
     const c = hojas.cancion || r.cancion;
@@ -595,10 +659,12 @@ async function mcGuardarCancion() {
       TAG_FAMILIES.catolico.groups[0].tags.some(m => tagNorm(m) === tagNorm(t)));
     // Una canción propia agregada a un cancionero de misa abierto: se ofrece dejarla también en la misa
     const aMisa = state.mcMisa && !d.mc && !EFIMERO;
+    if (opts.silencioso) return c;
     showModal({
       title: 'Guardada en la Biblioteca ✓',
       body: `<p>«${escapeHtml(c.titulo)}» quedó en la Biblioteca de la parroquia con ${(c.audios || []).length} ${(c.audios || []).length === 1 ? 'audio' : 'audios'}${nHojas ? ` y ${nHojas} ${nHojas === 1 ? 'partitura o tablatura' : 'partituras y tablaturas'}` : ''}${previa?.soloAudio ? ', ya unida a los audios que se habían subido solos' : ''}.</p>
         ${hojas.fallidas.length ? `<p class="hint">No se pudieron subir: ${escapeHtml(hojas.fallidas.join('; '))}. Siguen en esta pestaña.</p>` : ''}
+        <p>La letra, los acordes y el audio ya están en la Biblioteca: al abrirla en otro equipo se ve esta versión.</p>
         <p>${momentos.length ? `En la pantalla Misas aparece en: <b>${escapeHtml(momentos.join(', '))}</b>.`
           : 'Para que aparezca en los momentos de la pantalla Misas, ponle sus etiquetas (Editar → Tags: Entrada, Comunión…) y vuelve a guardarla.'}</p>
         ${faltan ? `<p class="hint">${faltan} audio(s) de este equipo no se encontraron (pulsa «Activar audios de la carpeta» y vuelve a guardar).</p>` : ''}`,
@@ -611,6 +677,7 @@ async function mcGuardarCancion() {
   } catch (e) {
     if (dlg.open) dlg.close();
     mcError('No se pudo guardar en la Biblioteca', e);
+    return false;
   }
 }
 
@@ -713,7 +780,7 @@ async function mcCompartir(medio) {
 async function mcLeerPublico(params) {
   let r;
   try {
-    r = await fetch(MC_API + '?' + new URLSearchParams(params)).then(res => res.json());
+    r = await fetch(MC_API + '?' + new URLSearchParams(params), { cache: 'no-store' }).then(res => res.json());
   } catch (_) {
     throw new Error('No se pudo conectar con el servidor de la parroquia. Revisa tu conexión a internet.');
   }
@@ -741,6 +808,8 @@ async function mcCancionesDeMisa(misa, avance) {
     if (!r) continue;
     const data = parseMarkdown(r.texto, (r.cancion?.titulo || 'cancion') + '.md');
     const orig = detectKey(data.text);
+    const textoBib = data.text;
+    const caposBib = { ...(data.capos || {}) };
     if (orig && c.desplazamiento) {
       const idx = mod12(orig.idx + c.desplazamiento);
       data.text = transposeText(data.text, c.desplazamiento, keyPrefersFlats(idx, orig.minor));
@@ -751,6 +820,16 @@ async function mcCancionesDeMisa(misa, avance) {
     if (c.velocidad && c.velocidad !== 1) d.audios.forEach(a => { a.speed = clampSpeed(c.velocidad); });
     if (c.scroll) d.scrollSpeed = clampLevel(c.scroll);
     addBibSheets(d, r.cancion?.partituras || []);
+    d.bibId = c.cancionId;
+    d.bibCapos = caposBib;
+    d.bibTono = orig ? orig.idx : null;
+    d.bibTexto = textoBib;
+    d.bibTitulo = d.title;
+    d.bibAudios = d.audios.map(a => a.src).join('|');
+    d.bibTags = (d.tags || []).join();
+    d.bibLetra = d.credits?.letra || '';
+    d.bibMusica = d.credits?.musica || '';
+    d.bibHojas = d.sheets.map(h => h.src).join('|');
     markClean(d);
     d.mc = {
       cancionId: c.cancionId, momento: c.momento, mi: c.mi, ci: c.ci, tonoOriginal: orig ? orig.idx : null,
@@ -780,7 +859,8 @@ const mcCambio = d => {
   const v = mcValores(d), b = d.mc.base;
   return v.desplazamiento !== b.desplazamiento || v.capo !== b.capo || v.velocidad !== b.velocidad || (v.scroll || 0) !== (b.scroll || 0);
 };
-const mcCambiosMisa = () => (state.mcMisa ? docs.filter(mcCambio) : []);
+const mcCancionMisaSucia = d => !!(d.mc && !isBlank(d) && (mcCambio(d) || isDirty(d)));
+const mcCambiosMisa = () => (state.mcMisa ? docs.filter(mcCancionMisaSucia) : []);
 
 // Doble clic en una canción de un cancionero de misa (en la cola): la Biblioteca con las canciones de ese
 // momento, para cambiarla por otra. d.mc.enMisa recuerda la que está guardada en la misa hasta «Guardar en la misa».
@@ -868,11 +948,11 @@ async function mcCambiarCancion(docId) {
     title: '¿Guardar el cambio en la misa ahora?',
     body: `<p>«${escapeHtml(n.title)}» va en lugar de «${escapeHtml(d.title)}» (${escapeHtml(momento)}).</p>
       <p class="hint">Si lo guardas, el cancionero «${escapeHtml(state.cancioneroName || 'de misa')}» cambia para todos. Si no, queda en este
-      editor hasta «Guardar en la misa».</p>`,
-    buttons: [{ label: 'Más tarde', value: 'despues' }, { label: 'Guardar en la misa', primary: true, value: 'guardar' }]
+      editor hasta «Guardar cambios».</p>`,
+    buttons: [{ label: 'Más tarde', value: 'despues' }, { label: 'Guardar cambios', primary: true, value: 'guardar' }]
   });
   if (ahora === 'guardar') await mcGuardarEnMisa();
-  else toast(`«${n.title}» en lugar de «${d.title}». Toca «Guardar en la misa» para que quede en el cancionero.`, 5000);
+  else toast(`«${n.title}» en lugar de «${d.title}». Toca «Guardar cambios» para que quede en el cancionero.`, 5000);
 }
 
 async function mcPublicarMisa(id) {
@@ -929,12 +1009,13 @@ async function mcAntesDeReemplazar(titulo) {
   if (cambios.length) {
     const eleccion = await showModal({
       title: titulo,
-      body: `<p>En «${escapeHtml(state.cancioneroName || 'el cancionero de misa')}» cambiaste la canción, el tono, la cejilla o las velocidades de
-        ${cambios.length === 1 ? 'una canción' : cambios.length + ' canciones'} y todavía no está guardado en la misa.</p>`,
+      body: `<p>En «${escapeHtml(state.cancioneroName || 'el cancionero de misa')}» hay cambios sin guardar en
+        ${cambios.length === 1 ? 'una canción' : cambios.length + ' canciones'}: letra, acordes, audio, tono, cejilla o velocidades.</p>
+        <p class="hint">Guardar deja la letra, los acordes y el audio en la Biblioteca para todos los equipos, y el tono de esta misa en el cancionero.</p>`,
       buttons: [
         { label: 'Cancelar' },
         { label: 'Descartar los cambios', value: 'descartar' },
-        { label: 'Guardar en la misa', primary: true, value: 'guardar' }
+        { label: 'Guardar cambios', primary: true, value: 'guardar' }
       ]
     });
     if (!eleccion) return false;
@@ -994,7 +1075,7 @@ function mcAtrilMisa(id, foco) {
 // Con editar=1 (desde Sonando) queda en modo Editar y sube o baja `tono` semitonos sobre el tono de la misa.
 async function mcAbrirMisaDeUrl(id, foco, { editar = false, tono = 0 } = {}) {
   history.replaceState(null, '', location.pathname + location.hash);
-  if (state.mcMisa?.id === id && !mcCopiaDeMisas(id)) {
+  if (state.mcMisa?.id === id && !mcCopiaDeMisas(id) && docs.some(mcCancionMisaSucia)) {
     const f = mcLeerFoco(foco);
     const d = f && docs.find(x => x.mc?.mi === f.momento && x.mc?.ci === f.indice);
     if (d) switchTab(d.id);
@@ -1008,17 +1089,37 @@ function mcEditarEnTono(tono) {
   const actual = tono ? detectKey(editor.value) : null;
   if (actual) transposeTo(mod12(actual.idx + tono));
   toast(`${actual ? `En el tono de Sonando (${keyLabel({ idx: mod12(actual.idx + tono), minor: actual.minor })}). ` : ''}`
-    + '«Guardar en la misa» lo deja así para todo el coro.', 6000);
+    + '«Guardar cambios» deja la letra, los acordes y el audio en la Biblioteca para todos, y el tono en esta misa.', 7000);
 }
 
-// Guarda en el cancionero de misa (no en la Biblioteca) qué canción va en cada lugar y su tono, cejilla y velocidades
+// Guarda la letra, los acordes y el audio en la Biblioteca (para todos los equipos) y, en la misa,
+// qué canción va en cada lugar y su tono, cejilla y velocidades.
 async function mcGuardarEnMisa() {
   if (!state.mcMisa) { mcGuardarCancion(); return false; }
   if (EFIMERO) { toast('Este atril no guarda cambios: ábrelo con «Editar en el editor» desde Misas.', 5000); return false; }
   if (!mcConfigurado()) return false;
   syncFromEditor();
-  const s = await mcEntrar('Para guardar los cambios en el cancionero de misa entra con tu cuenta de Google.');
+  const s = await mcEntrar('Para guardar los cambios entra con tu cuenta de Google.');
   if (!s) return false;
+  if (s.rol === 'visitante') {
+    showModal({
+      title: 'Biblioteca de la parroquia',
+      body: `<p>Entraste como <b>${escapeHtml(s.email)}</b>, que todavía no tiene permisos para guardar canciones.</p>
+        <p class="hint">Pídeselos al administrador de la parroquia.</p>`
+    });
+    return false;
+  }
+  const deBiblioteca = docs.filter(d => d.mc && mcBibliotecaCambiada(d));
+  try {
+    for (const d of deBiblioteca) {
+      switchTab(d.id);
+      const guardada = await mcGuardarCancion({ d, sesion: s, reemplazar: true, silencioso: true });
+      if (!guardada) return false;
+    }
+  } catch (e) {
+    mcError('No se pudo guardar la canción en la Biblioteca', e);
+    return false;
+  }
   toast('Guardando en el cancionero de misa…', 60000);
   try {
     const misa = ((await mcLeerPublico({ accion: 'misas' })).misas || []).find(m => m.id === state.mcMisa.id);
@@ -1058,7 +1159,10 @@ async function mcGuardarEnMisa() {
       perdidas ? `${perdidas} ${perdidas === 1 ? 'canción ya no está' : 'canciones ya no están'} en la misa` : '',
       cambiadas && drive?.folderId ? 'la página publicada se actualiza al volver a «Publicar» en Misas' : ''
     ].filter(Boolean);
-    toast(`Guardado en «${misa.nombre}»${avisos.length ? '. ' + avisos.join('; ') + '.' : ''}`, avisos.length ? 6000 : 3000);
+    const bib = deBiblioteca.length
+      ? ` ${deBiblioteca.length === 1 ? 'La canción quedó' : deBiblioteca.length + ' canciones quedaron'} en la Biblioteca para todos los equipos.`
+      : '';
+    toast(`Guardado en «${misa.nombre}».${bib}${avisos.length ? ' ' + avisos.join('; ') + '.' : ''}`, avisos.length || bib ? 7000 : 3000);
     return true;
   } catch (e) {
     mcError('No se pudo guardar en el cancionero de misa', e);

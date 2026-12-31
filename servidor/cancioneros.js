@@ -97,7 +97,7 @@ async function cerrarCancionero(c, d) {
   try {
     await indexarEnBiblioteca(c, folderId, e.comunidad, u);
   } catch (err) {
-    console.warn('Biblioteca: ' + err);
+    throw new ErrorApi('El cancionero quedó en la nube, pero la Biblioteca no se actualizó: ' + (err.message || err) + '. Vuelve a guardar para que los demás equipos vean la letra, los acordes y el audio.');
   }
   await auditar(c, { tipo: 'cancionero_guardado', email: u.email, nombre: u.nombre, titulo: e.titulo, comunidad: e.comunidad });
   return { cancionero: e };

@@ -10,7 +10,7 @@ const cur = () => (previa && activeId === previa.id ? previa : docs.find(d => d.
 
 function makeDoc({ id, title = 'Sin título', text = '', audios = [], currentAudioId = null, clean = true, scrollSpeed = null,
   sheets = [], instruments = [], capos = {}, view = null, sheetSel = {}, panelInst = 0, tags = [], credits = null,
-  mc = null, partituras = null, hojasBib = null, bibId = null, sincro = null } = {}) {
+  mc = null, partituras = null, hojasBib = null, bibId = null, bibCapos = null, bibTono = null, bibTexto = null, bibTitulo = null, bibAudios = null, bibTags = null, bibLetra = null, bibMusica = null, bibHojas = null, sincro = null } = {}) {
   const d = {
     id: id || uid(),
     title, text,
@@ -34,6 +34,15 @@ function makeDoc({ id, title = 'Sin título', text = '', audios = [], currentAud
   if (hojasBib?.length) d.hojasBib = hojasBib;
   if (partituras?.length) addBibSheets(d, partituras);
   if (bibId) d.bibId = bibId;
+  if (bibCapos) d.bibCapos = bibCapos;
+  if (bibTono != null) d.bibTono = bibTono;
+  if (bibTexto != null) d.bibTexto = bibTexto;
+  if (bibTitulo != null) d.bibTitulo = bibTitulo;
+  if (bibAudios != null) d.bibAudios = bibAudios;
+  if (bibTags != null) d.bibTags = bibTags;
+  if (bibLetra != null) d.bibLetra = bibLetra;
+  if (bibMusica != null) d.bibMusica = bibMusica;
+  if (bibHojas != null) d.bibHojas = bibHojas;
   if (!d.audios.some(a => a.id === d.currentAudioId)) d.currentAudioId = d.audios[0]?.id ?? null;
   if (clean) d.clean = docSignature(d);
   return d;
@@ -100,7 +109,7 @@ function closeTab(id = activeId) {
   const d = docs.find(x => x.id === id);
   if (!d) return;
   if (d.id === activeId) syncFromEditor();
-  const cambios = d.mc ? mcCambio(d) : isDirty(d) && !isBlank(d);
+  const cambios = d.mc ? (mcCambio(d) || isDirty(d)) && !isBlank(d) : isDirty(d) && !isBlank(d);
   if (cambios && !confirm(`"${d.title}" tiene cambios sin guardar. ¿Quitarla del cancionero?`)) return;
   const i = docs.indexOf(d);
   revokeDocAudios(d);
@@ -156,11 +165,11 @@ function renderTabs() {
     t.setAttribute('role', 'listitem');
     t.title = d.title + (isDirty(d) ? ' (cambios sin guardar)' : '') +
       (d.mc ? `\nDoble clic: cambiarla por otra canción de «${d.mc.momento}»` : '');
-    const cambio = d.mc ? mcCambio(d) : isDirty(d) && !isBlank(d);
+    const cambio = d.mc ? (mcCambio(d) || isDirty(d)) && !isBlank(d) : isDirty(d) && !isBlank(d);
     t.innerHTML = `<span class="tab-num">${num}</span>${caraHtml(caraInfoDoc(d), 'chica')}
       <span class="tab-texto"><span class="tab-title">${escapeHtml(d.title.trim() || (isBlank(d) ? 'Canción nueva' : 'Sin título'))}</span>
       <small>${escapeHtml(colaSub(d))}</small></span>
-      ${cambio ? `<span class="tab-dirty" title="${d.mc ? 'Cambió la canción, el tono, la cejilla o las velocidades: falta guardarlo en la misa' : 'Cambios sin guardar'}">●</span>` : ''}
+      ${cambio ? `<span class="tab-dirty" title="${d.mc ? 'Cambió la letra, los acordes, el audio o los ajustes: falta guardarlo para todos' : 'Cambios sin guardar'}">●</span>` : ''}
       ${d.mc && !EFIMERO ? `<button type="button" class="tab-cambiar" title="Cambiarla por otra canción de «${escapeHtml(d.mc.momento)}»" aria-label="Cambiar por otra canción">⇄</button>` : ''}
       <button type="button" class="tab-close" title="Quitar del cancionero">×</button>`;
     bar.appendChild(t);
@@ -324,6 +333,15 @@ function saveNow() {
         mc: d.mc || null,
         hojasBib: d.hojasBib || null,
         bibId: d.bibId || null,
+        bibCapos: d.bibCapos || null,
+        bibTono: d.bibTono ?? null,
+        bibTexto: d.bibTexto ?? null,
+        bibTitulo: d.bibTitulo ?? null,
+        bibAudios: d.bibAudios ?? null,
+        bibTags: d.bibTags ?? null,
+        bibLetra: d.bibLetra ?? null,
+        bibMusica: d.bibMusica ?? null,
+        bibHojas: d.bibHojas ?? null,
         clean: !isDirty(d)
       }))
     }));

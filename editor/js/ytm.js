@@ -418,7 +418,7 @@ async function ytmAbrirParaEditar(id, tono = 0) {
   const destino = mod12(base.idx + tono);
   if (actual.idx === destino) return;
   transposeTo(destino);
-  toast(`En el tono de Sonando (${keyLabel({ idx: destino, minor: actual.minor })}). Si la guardas en la Biblioteca, queda en este tono.`, 6000);
+  toast(`En el tono de Sonando (${keyLabel({ idx: destino, minor: actual.minor })}). «Guardar canción en la Biblioteca» deja la letra, los acordes y el audio para todos.`, 6000);
 }
 
 async function ytmAgregar(id) {
@@ -504,8 +504,8 @@ function ytmPintarCola() {
   for (const b of document.querySelectorAll('.btn-guardar-misa')) {
     b.hidden = !m;
     b.disabled = !cambios;
-    b.title = cambios ? `Guardar en la misa los cambios de ${cambios === 1 ? 'una canción' : cambios + ' canciones'}: canción elegida, tono, cejilla y velocidades (Ctrl+S)`
-      : 'No hay cambios para guardar en la misa';
+    b.title = cambios ? `Guardar para todos los cambios de ${cambios === 1 ? 'una canción' : cambios + ' canciones'}: letra, acordes y audio en la Biblioteca; tono, cejilla y velocidades en la misa (Ctrl+S)`
+      : 'No hay cambios para guardar';
   }
   $('#heroGuardarMisa').hidden = !m || !cambios;
 }

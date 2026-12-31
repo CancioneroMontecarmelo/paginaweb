@@ -436,7 +436,7 @@ const MENUS = [
     ]},
     { sep: true },
     { group: 'Guardar (en la nube de la parroquia)' },
-    { label: 'Guardar tono, cejilla y velocidades en la misa', action: 'guardarMisa', key: 'Ctrl+S', disabled: () => !state.mcMisa || !mcCambiosMisa().length },
+    { label: 'Guardar cambios para todos', action: 'guardarMisa', key: 'Ctrl+S', disabled: () => !state.mcMisa || !mcCambiosMisa().length },
     { label: 'Cambiar esta canción en la misa…', action: 'cambiarEnMisa', disabled: () => !state.mcMisa || !cur()?.mc || EFIMERO },
     { label: 'Guardar canción en la Biblioteca', action: 'saveSongBib', key: 'Ctrl+S' },
     { label: 'Guardar cancionero en la nube…', action: 'driveSave', key: 'Ctrl+Alt+S' },
@@ -706,7 +706,7 @@ document.addEventListener('keydown', e => {
     act = { z: 'undo', y: 'redo', o: 'open', s: 'saveSongBib', p: 'print', e: 'toggleMode',
             b: 'bold', i: 'italic', u: 'underline', '\\': 'clearFormat' }[k] || null;
     if (k === 'a' && state.mode === 'atril' && !inOtherField) act = 'selectAll';
-    // En un cancionero de misa, Ctrl+S guarda en la misa las canciones cambiadas, el tono, la cejilla y las velocidades
+    // En un cancionero de misa, Ctrl+S guarda la letra, los acordes y el audio en la Biblioteca y los ajustes en la misa
     if (act === 'saveSongBib' && state.mcMisa && cur().mc) act = 'guardarMisa';
   }
   if (!act) return;
@@ -720,11 +720,11 @@ document.addEventListener('keydown', e => {
 titleEl.addEventListener('input', scheduleRefresh);
 window.addEventListener('beforeprint', refresh);
 // La sesión queda en el navegador, pero los archivos no: si hay algo sin guardar, el navegador avisa
-// En un cancionero de misa cuentan los ajustes sin guardar en la misa y las canciones propias sin guardar
+// En un cancionero de misa cuentan la letra, el audio y los ajustes sin guardar, y las canciones propias
 window.addEventListener('beforeunload', e => {
   if (EFIMERO) return;
   syncFromEditor();
-  const sinGuardar = docs.some(d => !isBlank(d) && (d.mc ? mcCambio(d) : isDirty(d)));
+  const sinGuardar = docs.some(d => !isBlank(d) && (d.mc ? (mcCambio(d) || isDirty(d)) : isDirty(d)));
   if (sinGuardar || (!state.mcMisa && bookDirty()) || recorderBusy()) { e.preventDefault(); e.returnValue = ''; }
 });
 
