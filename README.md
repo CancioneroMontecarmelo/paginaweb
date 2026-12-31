@@ -66,7 +66,7 @@ viven en una base **D1** y los archivos (audios, partituras, cancioneros publica
 - **Inicio del reproductor**: «Lo más cantado en Chile», «Este domingo en otras parroquias» (las cercanas
   primero), «Cerca de ti» y «Gracias a quienes colaboran» (de la auditoría; el nombre solo si la persona marca
   «Mostrar mi nombre como colaborador» en Identificarse).
-- **Libro de la Biblioteca**: en el editor, **Archivo → Imprimir → Libro de la Biblioteca…**. Se elige la parroquia o una comunidad, la Biblioteca completa o el repertorio habitual (las canciones de los cancioneros anteriores, que se pueden desmarcar o sumar), y si se incluyen las sugerencias de cada domingo y fiesta del año, mes por mes, solo con las canciones de ese libro. El libro lleva portada, reseña, índice alfabético, cantos a doble columna por momento de la misa y tiempo litúrgico, índice final, el anexo de sugerencias y agradecimientos. **No imprimir** deja cambiar las opciones sin numerar el ejemplar. **Imprimir** asigna el número, con la fecha y quien lo imprimió, y se imprime a doble faz (o se guarda como PDF).
+- **Libro de la Biblioteca**: en el editor, **Archivo → Imprimir → Libro de la Biblioteca…**. Se elige la parroquia o una comunidad, la Biblioteca completa o el repertorio habitual (las canciones de los cancioneros anteriores, que se pueden desmarcar o sumar), y si se incluyen las sugerencias de cada domingo y fiesta del año, mes por mes, solo con las canciones de ese libro. En el repertorio habitual, el selector muestra las canciones por las carpetas de **Momentos litúrgicos** guardadas en la nube (Entrada, Comunión…); al abrir una carpeta solo salen sus canciones, y **Otros** reúne los tiempos litúrgicos y las que aún no tienen carpeta. El libro lleva portada, reseña, índice alfabético, cantos a doble columna por momento de la misa y tiempo litúrgico, índice final, el anexo de sugerencias y agradecimientos. **No imprimir** deja cambiar las opciones sin numerar el ejemplar. **Imprimir** asigna el número, con la fecha y quien lo imprimió, y se imprime a doble faz (o se guarda como PDF). También se puede exportar en **Archivo → Exportar → Libro de la Biblioteca**: **Word (.docx)** u **OpenDocument (.odt)**, con las mismas opciones y a doble columna como el PDF, para personalizarlo. Exportar no numera un ejemplar.
 - **Quitar un canto en Reproduciendo**: en la cola, ✕ saca la canción de la lista o del cancionero de misa, con confirmación. Sigue en la Biblioteca.
 - **Letra que avanza sola**: en el editor, **Herramientas → Marcar los tiempos de la letra…** (se toca
   «Marcar» o la barra espaciadora al empezar cada línea mientras suena el audio). Los tiempos van en la
@@ -236,7 +236,7 @@ Después de la mudanza, el Drive queda como respaldo: el sitio ya no lo usa.
 | `comunidades/` | Página de cada comunidad: noticias y cancioneros publicados |
 | `noticias/` | Blog estático por comunidad (JSON) |
 | `misas.html` | Pantalla Misas: cancioneros de misa de todas las comunidades, Biblioteca de canciones, coros y ensayos |
-| `reproductor.html` + `js/reproductor.js` | Reproductor: canciones con su letra, listas, cancioneros de misa y En vivo para el coro |
+| `reproductor.html` + `js/reproductor.js` | Reproductor: canciones con su letra, índice Ver en HTML, lecturas del día, listas, cancioneros de misa y En vivo para el coro |
 | `js/youtube-embed.js` | Reproductor de YouTube insertado (IFrame API) para los enlaces de video (Misas y reproductor) |
 | `js/posturas.js`, `js/partituras.js`, `js/voces.js` | Posturas al tocar un acorde, partituras y el mezclador «Aprender las voces» (Misas y reproductor) |
 | `inicio.html` + `js/inicio.js` | Inicio: actividades, calendario litúrgico, próximo domingo, libro de visitas y Colaborar |
@@ -363,7 +363,7 @@ Biblioteca** o con **Canción nueva con esta toma…** en el panel Grabar) abre 
 - **Guardar como (en este equipo)** ▸ Canción `.md` (Ctrl+Mayús+S) · Cancionero `.m3u8`.
 - **Compartir** ▸ por WhatsApp o por correo con el vínculo a su página (`ver.html`); si el cancionero
   todavía no está en la nube, ofrece guardarlo o enviar el archivo.
-- **Exportar** ▸ PowerPoint, Word, ODT, HTML, Markdown y texto. **Imprimir** ▸ canción, cancionero o tríptico.
+- **Exportar** ▸ PowerPoint, Word, ODT, HTML, Markdown y texto; el **Libro de la Biblioteca** en Word u OpenDocument, a doble columna. **Imprimir** ▸ canción, cancionero, tríptico o libro.
 
 ### Tríptico
 
@@ -675,9 +675,23 @@ de reproducción abajo con la carátula. El acento del tema **Noche** es el colo
   domingo, las del tiempo litúrgico y las de cada momento; la última es **Canto a María**, ordenada según el
   tiempo (villancicos en Navidad, la Dolorosa en Cuaresma…). Tocar una tarjeta hace sonar esa estantería desde
   esa canción.
+- **Ver en HTML** (`#html`): índice fijo para quien viene de un cancionero tradicional. Tres grupos:
+  **Tiempos litúrgicos** (Adviento, Navidad, Tiempo ordinario, Cuaresma, Semana Santa, Pascua, Pentecostés),
+  **Ciclos** A, B y C, y **Momentos de la misa** (las carpetas de la nube `Momentos litúrgicos/Entrada`,
+  `Comunión`… y al final **Otros**). Tocar un grupo muestra la lista alfabética; tocar una canción abre la
+  letra y los acordes en esta misma vista, con el audio si lo tiene. **Volver al listado** y **Volver al
+  menú** dejan el índice a mano. Una canción entra en un tiempo si tiene esa etiqueta o está en
+  `Tiempos litúrgicos/<tiempo>`; en un ciclo si el título o las etiquetas dicen «ciclo A», «ciclo B» o
+  «ciclo C»; en un momento si está en esa carpeta, o, si no tiene carpeta, si lleva la etiqueta del momento.
+  **Otros** reúne las que no caen en ningún momento. En el celular la pestaña dice **HTML**.
 - **Canciones**: el buscador de la Biblioteca (título, frase de la letra, autor o etiqueta) y **Solo con
   audio o video**. Tocar una canción la hace sonar; la cola es la lista que se está viendo. **+** la agrega a una
   lista.
+- **Lecturas** (`#lecturas`): las lecturas de la celebración. Si hay un cancionero de misa con fecha
+  abierto, las de esa misa (también las corregidas a mano, si las hay); si no, las de hoy. Un selector de
+  día permite mirar otra fecha. El texto se pide con `accion=lecturas`, igual que en Misas, y se muestra
+  en el mismo orden: título, color, lecturas y Evangelio. Si todavía no están publicadas, lo dice. Esta
+  vista es de solo lectura: corregir el texto sigue en Misas. No hace falta identificarse.
 - **Listas**:
   - **Mis listas**, guardadas en el equipo (`localStorage` `mc-listas`): crear, renombrar, ordenar con
     ↑ ↓, quitar canciones y borrar. **WhatsApp** y **Copiar enlace** las comparten con un enlace

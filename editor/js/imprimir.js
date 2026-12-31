@@ -27,7 +27,7 @@ function loadPrintOpts() {
 }
 
 const pv = { el: null, mode: 'cancion', opts: loadPrintOpts(), selected: new Set(), breaks: new Set(),
-  html: '', pageW: 0, pageH: 0, zoom: 0, timer: null, clickTimer: null };
+  html: '', pageW: 0, pageH: 0, zoom: 0, timer: null, clickTimer: null, exportar: null };
 
 // ============ ESTROFAS ============
 // Una estrofa (bloque separado por líneas en blanco o títulos de sección) nunca se corta.
@@ -393,9 +393,9 @@ const paperSelect = o => `<select data-opt="papel">${Object.entries(PAPERS).map(
   `<option value="${k}"${o.papel === k ? ' selected' : ''}>${p.label} (${p.w} × ${p.h} mm)</option>`).join('')}</select>`;
 
 function pvSideHtml() {
-  const o = pv.opts, m = pv.mode, tri = m === 'triptico', lib = m === 'libro';
-  let h = `<h2>🖨️ Imprimir</h2>
-    <div class="pv-group"><b>Qué imprimir</b>${seg('pvMode', m, [['cancion', 'Canción'], ['cancionero', 'Cancionero'], ['triptico', 'Tríptico'], ['libro', 'Libro']])}</div>`;
+  const o = pv.opts, m = pv.mode, tri = m === 'triptico', lib = m === 'libro', exp = lib && pv.exportar;
+  let h = `<h2>${exp ? 'Exportar libro' : '🖨️ Imprimir'}</h2>
+    ${exp ? '' : `<div class="pv-group"><b>Qué imprimir</b>${seg('pvMode', m, [['cancion', 'Canción'], ['cancionero', 'Cancionero'], ['triptico', 'Tríptico'], ['libro', 'Libro']])}</div>`}`;
   if (lib) {
     h += libroSideHtml();
   } else {
@@ -438,12 +438,14 @@ function pvSideHtml() {
   }
   if (!lib) h += `<div class="pv-tip">✋ <b>Clic</b> en una estrofa: pasa a la columna o página siguiente (otro clic lo deshace).
       <b>Doble clic</b>: ir a editarla.${pv.breaks.size ? ` <button type="button" class="linkish" data-pv="clearBreaks">Quitar mis saltos (${pv.breaks.size})</button>` : ''}</div>`;
-  else h += `<div class="pv-tip">El número de ejemplar se asigna al pulsar <b>Imprimir</b>. <b>No imprimir</b> deja armar otro libro sin numerar este.</div>`;
+  else h += `<div class="pv-tip">${exp
+    ? `El archivo ${pv.exportar === 'odt' ? 'OpenDocument' : 'Word'} lleva el mismo libro, a doble columna, para personalizarlo. Exportar no numera un ejemplar.`
+    : 'El número de ejemplar se asigna al pulsar <b>Imprimir</b>. <b>No imprimir</b> deja armar otro libro sin numerar este.'}</div>`;
   h += `
     <div class="pv-status" id="pvStatus"></div>
     <div class="pv-actions"><button type="button" class="btn" data-pv="close">Cerrar</button>
-      ${lib ? '<button type="button" class="btn" data-pv="noPrint">No imprimir</button>' : ''}
-      <button type="button" class="btn primary" data-pv="print">🖨️ Imprimir</button></div>`;
+      ${lib && !exp ? '<button type="button" class="btn" data-pv="noPrint">No imprimir</button>' : ''}
+      <button type="button" class="btn primary" data-pv="${exp ? 'exportLibro' : 'print'}">${exp ? 'Exportar' : '🖨️ Imprimir'}</button></div>`;
   return h;
 }
 
@@ -491,10 +493,7 @@ function buildPreview() {
     else if (t.dataset.libro === 'resena') { libro.resena = t.value; pvRefresh(false, 400); }
     else if (t.dataset.libro === 'filtro') {
       libro.filtro = t.value;
-      const q = libroNorm(libro.filtro);
-      t.closest('.pv-libro-repertorio')?.querySelectorAll('.pv-libro-canciones label').forEach(lab => {
-        lab.hidden = !!(q && !libroNorm(lab.dataset.titulo || lab.textContent).includes(q));
-      });
+      filtrarSelectorLibro(t.closest('.pv-libro-repertorio'));
     }
   });
   root.addEventListener('click', e => {
@@ -566,6 +565,8 @@ async function cambiarOpcionLibro(t) {
   libroCambioOpciones();
   if (t.dataset.libroCanto) {
     t.checked ? libro.marcadas.add(t.dataset.libroCanto) : libro.marcadas.delete(t.dataset.libroCanto);
+    t.closest('.pv-libro-repertorio')?.querySelectorAll(`[data-libro-canto="${CSS.escape(t.dataset.libroCanto)}"]`)
+      .forEach(box => { box.checked = t.checked; });
     libro.avisoRepertorio = libro.marcadas.size + (libro.marcadas.size === 1 ? ' canción marcada' : ' canciones marcadas') + ' para este libro.';
     await actualizarLibroImpreso();
     if (n === libroCambioN) pvRefresh(false);
@@ -610,6 +611,7 @@ function pvCommand(cmd) {
   switch (cmd) {
     case 'close': return closePrintPreview();
     case 'print': return printFromPreview();
+    case 'exportLibro': return exportarLibroDesdePreview();
     case 'noPrint': return noImprimirLibro();
     case 'libroHabituales':
       libroCambioOpciones(); marcarHabitualesLibro();
@@ -657,11 +659,34 @@ function editFromPreview(docId, line) {
   window.scrollTo(0, Math.max(0, editor.getBoundingClientRect().top + window.scrollY + line * lh - window.innerHeight / 3));
 }
 
-function openPrintPreview(mode = 'cancion') {
+function filtrarSelectorLibro(root) {
+  const q = libroNorm(libro.filtro);
+  root?.querySelectorAll('.pv-libro-grupo').forEach(g => {
+    let vis = 0;
+    g.querySelectorAll('label').forEach(lab => {
+      lab.hidden = !!(q && !libroNorm(lab.dataset.titulo || '').includes(q));
+      if (!lab.hidden) vis++;
+    });
+    g.hidden = vis === 0;
+    if (q && vis) g.open = true;
+  });
+}
+
+async function exportarLibroDesdePreview() {
+  if (libro.cargando || !libro.listo) { toast('El libro todavía se está preparando'); return; }
+  aplicarSeleccionLibro();
+  if (!libro.canciones.length) { toast('Marca al menos una canción para exportar el libro'); return; }
+  if (libro.sugerencias) await prepararAnexoLibro();
+  if (typeof saveLibroDoc !== 'function') { toast('No se pudo armar el archivo'); return; }
+  return saveLibroDoc(pv.exportar);
+}
+
+function openPrintPreview(mode = 'cancion', extra = {}) {
   syncFromEditor();
   if (typeof stopAutoscroll === 'function') stopAutoscroll();
   if (!pv.el) buildPreview();
   pv.mode = mode;
+  pv.exportar = extra.exportar || null;
   pv.selected = new Set(docs.map(d => d.id));
   const ids = new Set(docs.map(d => d.id));
   for (const b of [...pv.breaks]) if (!ids.has(b.split(':')[0])) pv.breaks.delete(b);
@@ -718,5 +743,9 @@ document.addEventListener('keydown', e => {
   if (!pv.el || pv.el.hidden || e.target.closest?.('dialog')) return;
   e.stopImmediatePropagation();
   if (e.key === 'Escape') { e.preventDefault(); closePrintPreview(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); printFromPreview(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    if (pv.mode === 'libro' && pv.exportar) exportarLibroDesdePreview();
+    else printFromPreview();
+  }
 }, true);

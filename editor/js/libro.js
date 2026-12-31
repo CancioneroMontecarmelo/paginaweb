@@ -177,7 +177,9 @@ async function cargarLibro(forzar) {
         credits: doc.credits,
         creditos: creditosDe(doc, meta),
         momento: momentoDeCancion(tags),
-        tiempo: tiempoDeCancion(tags)
+        tiempo: tiempoDeCancion(tags),
+        carpeta: meta.carpeta || '',
+        carpetasExtra: Array.isArray(meta.carpetasExtra) ? meta.carpetasExtra : []
       });
     }
     const ordenM = [...libroMomentos(), 'Otros cantos'];
@@ -612,30 +614,148 @@ function paginasIndice(filas, g, pt) {
   return chunk(cols, 2);
 }
 
-function htmlAgradecimientos(g, start) {
+function textoResenaLibro() {
+  const resenaTxt = (libro.resena || textoResenaPorDefecto(libro.parroquia)).trim();
+  const parroquia = libro.parroquia || {};
+  const caps = (parroquia.comunidades || []).map(c => c.nombre).filter(Boolean);
+  const destino = nombreDestinoLibro();
+  return [destino, parroquia.nombre && destino !== parroquia.nombre ? parroquia.nombre : '', resenaTxt,
+    !libro.comunidad && caps.length ? 'Comunidades: ' + caps.join(', ') + '.' : '']
+    .filter(Boolean).join('\n\n');
+}
+
+function bloquesAgradecimientosLibro() {
   const a = libro.gracias || {};
   const bloques = [];
-  bloques.push('<h2>Agradecimientos</h2>');
-  bloques.push('<p>El Cancionero Litúrgico existe gracias a muchas personas: quienes escribieron los cantos, quienes los grabaron y las comunidades que lo usan.</p>');
-  bloques.push('<h3>Quienes nos inspiraron</h3><p>cancionerocatolico.cl, por su trabajo de años reuniendo letras, acordes y audios. René Valencia, cuyo sitio usamos por tantos años para preparar y cantar la misa.</p>');
-  bloques.push('<h3>Cantos propios</h3><p>Marcos Mora Vitta, creador del Cancionero Litúrgico: letra y música de Gloria pal Monte y Cordero Solemne.</p>');
+  const add = (tipo, texto) => bloques.push({ tipo, texto });
+  add('h2', 'Agradecimientos');
+  add('p', 'El Cancionero Litúrgico existe gracias a muchas personas: quienes escribieron los cantos, quienes los grabaron y las comunidades que lo usan.');
+  add('h3', 'Quienes nos inspiraron');
+  add('p', 'cancionerocatolico.cl, por su trabajo de años reuniendo letras, acordes y audios. René Valencia, cuyo sitio usamos por tantos años para preparar y cantar la misa.');
+  add('h3', 'Cantos propios');
+  add('p', 'Marcos Mora Vitta, creador del Cancionero Litúrgico: letra y música de Gloria pal Monte y Cordero Solemne.');
   const autores = (a.autores || []).map(x => x.nombre).filter(Boolean);
-  bloques.push('<h3>Quienes escribieron los cantos</h3>');
-  bloques.push(autores.length
-    ? `<p>${escapeHtml(autores.join(' · '))}</p>`
-    : '<p>Todavía faltan los créditos de muchas canciones. Si sabes quién compuso alguna, cuéntanos para nombrarla aquí.</p>');
+  add('h3', 'Quienes escribieron los cantos');
+  add('p', autores.length ? autores.join(' · ')
+    : 'Todavía faltan los créditos de muchas canciones. Si sabes quién compuso alguna, cuéntanos para nombrarla aquí.');
   const colab = a.colaboradores || [];
-  bloques.push('<h3>Quienes colaboran</h3>');
-  bloques.push(colab.length ? `<p>${escapeHtml(colab.join(' · '))}</p>` : '<p>Gracias a quienes suben canciones, audios y cancioneros.</p>');
+  add('h3', 'Quienes colaboran');
+  add('p', colab.length ? colab.join(' · ') : 'Gracias a quienes suben canciones, audios y cancioneros.');
   const canales = (a.canales || []).slice(0, 24).map(x => x.nombre).filter(Boolean);
   const sitios = (a.sitios || []).map(x => x.sitio).filter(Boolean);
   if (canales.length || sitios.length) {
-    bloques.push('<h3>Quienes grabaron los cantos</h3>');
-    bloques.push(`<p>${escapeHtml([...canales, ...sitios].join(' · '))}</p>`);
+    add('h3', 'Quienes grabaron los cantos');
+    add('p', [...canales, ...sitios].join(' · '));
   }
-  const html = `<div class="pv-libro-prosa">${bloques.join('')}</div>`;
+  return bloques;
+}
+
+function htmlAgradecimientos(g, start) {
+  const html = `<div class="pv-libro-prosa">${bloquesAgradecimientosLibro().map(b =>
+    b.tipo === 'p' ? `<p>${escapeHtml(b.texto)}</p>` : `<${b.tipo}>${escapeHtml(b.texto)}</${b.tipo}>`).join('')}</div>`;
   // una o más páginas: si no cabe, se deja fluir en una caja con overflow visible y se parte a ojo en 2 páginas si hace falta
   return { html, paginas: 1, start };
+}
+
+const LIBRO_CARPETAS_MISA = [
+  'Entrada', 'Perdón', 'Gloria', 'Salmos', 'Leccionales', 'Aleluya', 'Post evangelio',
+  'Ofertorio', 'Santo', 'Padrenuestro', 'Paz', 'Cordero', 'Comunión', 'Acción de gracias',
+  'Salida', 'Marianos'
+];
+
+function rutasCarpetaLibro(c) {
+  const out = [];
+  const add = r => { const t = String(r || '').trim(); if (t && !out.includes(t)) out.push(t); };
+  add(c.carpeta);
+  (c.carpetasExtra || []).forEach(add);
+  return out;
+}
+
+function grupoCarpetaLibro(ruta) {
+  const partes = String(ruta || '').split('/').map(s => s.trim()).filter(Boolean);
+  if (partes[0] === 'Momentos litúrgicos' && partes[1]) return { tipo: 'momento', nombre: partes[1] };
+  return { tipo: 'otros', nombre: 'Otros' };
+}
+
+function gruposSelectorLibro(lista) {
+  const porNombre = new Map();
+  const meter = (g, c, ruta) => {
+    let grupo = porNombre.get(g.nombre);
+    if (!grupo) {
+      grupo = { tipo: g.tipo, nombre: g.nombre, canciones: [] };
+      porNombre.set(g.nombre, grupo);
+    }
+    if (!grupo.canciones.some(x => x.id === c.id)) grupo.canciones.push({ ...c, rutaGrupo: ruta || '' });
+  };
+  for (const c of lista) {
+    const rutas = rutasCarpetaLibro(c);
+    if (!rutas.length) meter({ tipo: 'otros', nombre: 'Otros' }, c, '');
+    else rutas.forEach(r => meter(grupoCarpetaLibro(r), c, r));
+  }
+  const grupos = [...porNombre.values()];
+  const ordenMisa = nombre => {
+    const i = LIBRO_CARPETAS_MISA.findIndex(x => libroNorm(x) === libroNorm(nombre));
+    return i < 0 ? 999 : i;
+  };
+  grupos.sort((a, b) => {
+    if (a.tipo !== b.tipo) return a.tipo === 'otros' ? 1 : b.tipo === 'otros' ? -1 : 0;
+    if (a.tipo === 'otros') return 0;
+    const ma = ordenMisa(a.nombre), mb = ordenMisa(b.nombre);
+    if (ma !== mb) return ma - mb;
+    return a.nombre.localeCompare(b.nombre, 'es');
+  });
+  grupos.forEach(g => g.canciones.sort((a, b) => a.title.localeCompare(b.title, 'es')));
+  return grupos;
+}
+
+function htmlSelectorCarpetasLibro(lista) {
+  const grupos = gruposSelectorLibro(lista);
+  if (!grupos.length) return '<p class="hint">No hay canciones con ese nombre.</p>';
+  return `<div class="pv-libro-grupos">${grupos.map(g => `<details class="pv-libro-grupo">
+      <summary>${escapeHtml(g.nombre)} <small>${g.canciones.length}</small></summary>
+      <div class="pv-songs">${g.canciones.map(c => `<label data-titulo="${escapeHtml(c.title)}"><input type="checkbox" data-libro-canto="${escapeHtml(c.id)}"${libro.marcadas.has(c.id) ? ' checked' : ''}>
+        ${escapeHtml(c.title)}${g.tipo === 'otros' && c.rutaGrupo ? ` <small>${escapeHtml(c.rutaGrupo)}</small>` : ''}</label>`).join('')}</div>
+    </details>`).join('')}</div>`;
+}
+
+function armarLibroDocumento() {
+  const anexo = libro.anexo, anexoError = libro.anexoError;
+  aplicarSeleccionLibro();
+  libro.anexo = anexo;
+  libro.anexoError = anexoError;
+  if (!libro.canciones.length) return null;
+  const o = typeof pv !== 'undefined' ? pv.opts : {};
+  const lyricsOnly = !o.acordes;
+  const alfa = [...libro.canciones].sort((a, b) => a.title.localeCompare(b.title, 'es'))
+    .map(c => ({ nro: c.nro, titulo: c.title, autor: c.creditos }));
+  const porMomento = [];
+  let mom = '', tmp = '';
+  for (const c of libro.canciones) {
+    if (c.momento !== mom) { mom = c.momento; tmp = ''; porMomento.push({ nro: '', titulo: mom, seccion: true }); }
+    if (c.tiempo !== tmp) { tmp = c.tiempo; porMomento.push({ nro: '', titulo: tmp, seccion: true, tiempo: true }); }
+    porMomento.push({ nro: c.nro, titulo: c.title, autor: c.creditos });
+  }
+  return {
+    titulo: (o.titulo || '').trim() || 'Cancionero Litúrgico',
+    destino: nombreDestinoLibro(),
+    subtitulo: lyricsOnly ? 'Cantos de la misa' : 'Cantos de la misa con letra y acordes',
+    resena: textoResenaLibro(),
+    lyricsOnly,
+    comentarios: !!o.comentarios,
+    secciones: o.secciones !== false,
+    papel: o.papel || 'carta',
+    orientacion: o.orientacion || 'vertical',
+    letra: +o.letra || 11,
+    alfa,
+    canciones: libro.canciones.map(c => ({
+      nro: c.nro, title: c.title, text: c.text, creditos: c.creditos,
+      momento: c.momento, tiempo: c.tiempo, audios: c.audios || []
+    })),
+    porMomento,
+    sugerencias: libro.sugerencias && libro.anexo && libro.anexo.length ? libro.anexo : null,
+    anio: libro.anio || anioSugeridoLibro(),
+    gracias: bloquesAgradecimientosLibro()
+  };
 }
 
 function layoutLibro() {
@@ -656,13 +776,7 @@ function layoutLibro() {
   }
 
   // Armar el frente: portada (1), blanco (2), reseña, índice alfabético. El cuerpo empieza en impar.
-  const resenaTxt = (libro.resena || textoResenaPorDefecto(libro.parroquia)).trim();
-  const parroquia = libro.parroquia || {};
-  const caps = (parroquia.comunidades || []).map(c => c.nombre).filter(Boolean);
-  const destino = nombreDestinoLibro();
-  const resenaFull = [destino, parroquia.nombre && destino !== parroquia.nombre ? parroquia.nombre : '', resenaTxt,
-    !libro.comunidad && caps.length ? 'Comunidades: ' + caps.join(', ') + '.' : '']
-    .filter(Boolean).join('\n\n');
+  const resenaFull = textoResenaLibro();
 
   const idxPt = Math.max(9, Math.min(11, pt));
   const alfa = [...libro.canciones].sort((a, b) => a.title.localeCompare(b.title, 'es'))
@@ -752,7 +866,9 @@ function layoutLibro() {
   const status = `<p><b>${quien} · ${libro.canciones.length} canciones · ${total} páginas · letra de ${fmtPt(pt)} pt · doble columna</b>${ej}</p>` +
     (libro.sugerencias ? `<p>Incluye las sugerencias de los domingos y fiestas de ${libro.anio}, solo con las canciones de este libro.</p>` : '') +
     (libro.anexoError ? `<p class="pv-warn">${escapeHtml(libro.anexoError)}</p>` : '') +
-    '<p>Imprime a <b>doble cara, girando por el borde largo</b>. En el diálogo del navegador puedes elegir <b>Guardar como PDF</b>.</p>' +
+    (typeof pv !== 'undefined' && pv.exportar
+      ? '<p>El archivo exportado lleva índices, cantos y sugerencias a doble columna, para abrirlo y personalizarlo.</p>'
+      : '<p>Imprime a <b>doble cara, girando por el borde largo</b>. En el diálogo del navegador puedes elegir <b>Guardar como PDF</b>.</p>') +
     (pt < ptPedido ? `<p class="hint">La letra bajó a ${fmtPt(pt)} pt para que los acordes quepan en la columna.</p>` : '');
   return { html, status };
 }
@@ -839,8 +955,7 @@ function libroSideHtml() {
   const repertorio = libro.repertorio === 'habitual'
     ? `<div class="pv-libro-repertorio">
         <input type="search" data-libro="filtro" value="${escapeHtml(libro.filtro)}" placeholder="Buscar una canción">
-        <div class="pv-songs pv-libro-canciones">${lista.map(c => `<label data-titulo="${escapeHtml(c.title)}"><input type="checkbox" data-libro-canto="${escapeHtml(c.id)}"${libro.marcadas.has(c.id) ? ' checked' : ''}>
-          ${escapeHtml(c.title)}</label>`).join('') || '<p class="hint">No hay canciones con ese nombre.</p>'}</div>
+        ${htmlSelectorCarpetasLibro(lista)}
         <div class="pv-row">
           <button type="button" class="btn small" data-pv="libroHabituales">Las habituales</button>
           <button type="button" class="btn small" data-pv="libroTodasMarcas">Todas</button>
@@ -870,7 +985,7 @@ function libroSideHtml() {
     <div class="pv-group"><b>Papel</b>${paperSelect(o)}${seg('orientacion', o.orientacion, [['vertical', 'Vertical'], ['horizontal', 'Horizontal']])}</div>
     <div class="pv-group"><b>Portada</b>
       <input type="text" data-opt="titulo" value="${escapeHtml(o.titulo)}" placeholder="Título del libro">
-      <input type="text" data-libro="impresor" value="${escapeHtml(libro.impresor)}" placeholder="Nombre de quien imprime"></div>
+      ${typeof pv !== 'undefined' && pv.exportar ? '' : `<input type="text" data-libro="impresor" value="${escapeHtml(libro.impresor)}" placeholder="Nombre de quien imprime">`}</div>
     <div class="pv-group"><b>Reseña de la comunidad</b>
       <textarea data-libro="resena" rows="6">${escapeHtml(libro.resena)}</textarea>
       <span class="hint">Se puede corregir aquí. No cambia la ficha de la parroquia.</span></div>`;

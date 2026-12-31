@@ -243,33 +243,37 @@ ${slides.map((_, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" Conte
 // ============ DOCUMENTOS: LETRA Y ACORDES, CON ENLACES A LOS AUDIOS ============
 // Audios con dirección web (página de YouTube, archivo en internet…); los del equipo no tienen enlace
 function audioLinks(d) {
-  return d.audios.map(a => {
-    const url = audioPage(a) || (/^https?:\/\//i.test(a.src || '') ? a.src : null);
-    return url && { name: a.name || 'Audio', url };
+  return (d.audios || []).map(a => {
+    const url = audioPage(a) || (/^https?:\/\//i.test(a.src || '') ? a.src : null)
+      || (/^https?:\/\//i.test(a.url || '') ? a.url : null);
+    return url && { name: a.name || a.nombre || 'Audio', url };
   }).filter(Boolean);
 }
 
 // Cada línea de la canción con su tipo, ya sin marcas de formato
-function docLines(d) {
+function docLines(d, opts = {}) {
   const latin = isLatin();
+  const lyricsOnly = !!opts.lyricsOnly;
+  const comments = opts.comentarios !== false;
+  const headings = opts.secciones !== false;
   return d.text.split('\n').map(line => {
     let m;
     if (!line.trim()) return { kind: 'blank', text: '' };
-    if ((m = line.match(COMMENT_RE))) return { kind: 'comment', text: stripInlineMd(m[1]) };
-    if ((m = line.match(HEADING_RE))) return { kind: 'heading', text: stripInlineMd(m[2]) };
+    if ((m = line.match(COMMENT_RE))) return comments ? { kind: 'comment', text: stripInlineMd(m[1]) } : null;
+    if ((m = line.match(HEADING_RE))) return headings || !lyricsOnly ? { kind: 'heading', text: stripInlineMd(m[2]) } : null;
     const vm = parseVoiceMarker(line);
-    if (vm) return vm.key === 'unica' ? null : { kind: 'voice', text: vm.label };
-    if ((m = line.match(STRUM_MARKER_RE))) return { kind: 'comment', text: `Rasgueo: ${m[1]}` };
-    if (isChordLine(line)) return { kind: 'chord', text: lineText(layoutChordLine(line, tok => convertTokenNotation(tok, latin))) };
-    if (isChordRow(line)) return { kind: 'chord', text: stripInlineMd(line) };
+    if (vm) return vm.key === 'unica' || lyricsOnly ? null : { kind: 'voice', text: vm.label };
+    if ((m = line.match(STRUM_MARKER_RE))) return lyricsOnly || !comments ? null : { kind: 'comment', text: `Rasgueo: ${m[1]}` };
+    if (isChordLine(line)) return lyricsOnly ? null : { kind: 'chord', text: lineText(layoutChordLine(line, tok => convertTokenNotation(tok, latin))) };
+    if (isChordRow(line)) return lyricsOnly ? null : { kind: 'chord', text: stripInlineMd(line) };
     return { kind: 'lyric', text: stripInlineMd(line) };
   }).filter(Boolean);
 }
 
-function docSongs(list) {
+function docSongs(list, opts) {
   return list.map(d => {
     const key = detectKey(d.text);
-    return { title: d.title.trim() || 'Sin título', key: key ? keyLabel(key) : '', links: audioLinks(d), lines: docLines(d) };
+    return { title: (d.title || '').trim() || 'Sin título', key: key ? keyLabel(key) : '', links: audioLinks(d), lines: docLines(d, opts) };
   });
 }
 
@@ -396,6 +400,226 @@ ${ps('Seccion', 'fo:margin-top="0.28cm" fo:margin-bottom="0.07cm" fo:keep-with-n
     { name: 'styles.xml', data: styles },
     { name: 'meta.xml', data: meta }
   ], MIME);
+}
+
+// ---- Libro de la Biblioteca: mismo contenido que el PDF, a doble columna ----
+const DOC_PAPEL = {
+  carta: { w: 12240, h: 15840, wc: '21.59cm', hc: '27.94cm' },
+  oficio: { w: 12240, h: 18720, wc: '21.59cm', hc: '33.02cm' },
+  a4: { w: 11906, h: 16838, wc: '21cm', hc: '29.7cm' }
+};
+
+function papelDoc(doc) {
+  const p = DOC_PAPEL[doc.papel] || DOC_PAPEL.carta;
+  const land = doc.orientacion === 'horizontal';
+  return land ? { w: p.h, h: p.w, wc: p.hc, hc: p.wc } : p;
+}
+
+function lineasCantoLibro(c, doc) {
+  return docLines({ text: c.text }, {
+    lyricsOnly: doc.lyricsOnly, comentarios: doc.comentarios, secciones: doc.secciones
+  });
+}
+
+function buildLibroDocx(doc) {
+  const paper = papelDoc(doc);
+  const r = (text, rpr = '') => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r>`;
+  const p = (inner, ppr = '') => `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${inner}</w:p>`;
+  const MONO = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/>';
+  const TIGHT = '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>';
+  const COL2 = `${MONO}<w:sz w:val="18"/><w:szCs w:val="18"/>`;
+  const sect = cols => `<w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="${paper.w}" w:h="${paper.h}"${doc.orientacion === 'horizontal' ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="851" w:right="851" w:bottom="851" w:left="851" w:header="425" w:footer="425" w:gutter="0"/><w:cols w:num="${cols}" w:space="360"/></w:sectPr>`;
+  const finSec = cols => p('', sect(cols));
+  let body = '';
+  body += p(r(doc.destino, '<w:color w:val="5F6368"/>'), '<w:jc w:val="center"/>');
+  body += p(r(doc.titulo), '<w:pStyle w:val="Title"/><w:jc w:val="center"/>');
+  body += p(r(doc.subtitulo, '<w:color w:val="5F6368"/>'), '<w:jc w:val="center"/>');
+  body += finSec(1);
+  body += p(r('Nuestra comunidad'), '<w:pStyle w:val="Heading1"/>');
+  String(doc.resena || '').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean)
+    .forEach(t => { body += p(r(t)); });
+  body += finSec(1);
+  body += p(r('Índice alfabético'), '<w:pStyle w:val="Heading1"/>');
+  doc.alfa.forEach(f => {
+    body += p(r(`${f.nro}. ${f.titulo}`) + (f.autor ? r(`  ${f.autor}`, '<w:color w:val="5F6368"/><w:sz w:val="16"/>') : ''), TIGHT);
+  });
+  body += finSec(2);
+  let mom = '', tmp = '';
+  doc.canciones.forEach(c => {
+    if (c.momento !== mom) {
+      mom = c.momento; tmp = '';
+      body += p(r(mom), '<w:pStyle w:val="Heading1"/><w:keepNext/>');
+    }
+    if (c.tiempo !== tmp) {
+      tmp = c.tiempo;
+      body += p(r(tmp, '<w:b/><w:sz w:val="22"/>'), '<w:keepNext/><w:spacing w:before="120" w:after="60"/>');
+    }
+    body += p(r(`${c.nro}. ${c.title}`), '<w:pStyle w:val="Heading2"/><w:keepNext/>');
+    if (c.creditos) body += p(r(c.creditos, '<w:i/><w:color w:val="5F6368"/><w:sz w:val="16"/>'), TIGHT);
+    for (const l of lineasCantoLibro(c, doc)) {
+      if (l.kind === 'blank') body += p('', TIGHT);
+      else if (l.kind === 'chord') body += p(r(l.text, `${COL2}<w:b/><w:color w:val="C5221F"/>`), TIGHT);
+      else if (l.kind === 'lyric') body += p(r(l.text, COL2), TIGHT);
+      else if (l.kind === 'comment') body += p(r(l.text, '<w:i/><w:color w:val="5F6368"/><w:sz w:val="16"/>'), TIGHT);
+      else if (l.kind === 'voice') body += p(r(l.text, '<w:b/><w:color w:val="1967D2"/><w:sz w:val="16"/>'), '<w:spacing w:before="80" w:after="0"/>');
+      else body += p(r(l.text, '<w:b/><w:color w:val="1A73E8"/><w:sz w:val="18"/>'), '<w:keepNext/><w:spacing w:before="80" w:after="20"/>');
+    }
+    body += p('', TIGHT);
+  });
+  body += finSec(2);
+  body += p(r('Índice por momentos litúrgicos'), '<w:pStyle w:val="Heading1"/>');
+  doc.porMomento.forEach(f => {
+    if (f.seccion) body += p(r(f.titulo, f.tiempo ? '<w:i/>' : '<w:b/>'), '<w:keepNext/><w:spacing w:before="80" w:after="20"/>');
+    else body += p(r(`${f.nro}. ${f.titulo}`), TIGHT);
+  });
+  body += finSec(2);
+  if (doc.sugerencias) {
+    body += p(r('Cancioneros sugeridos · ' + doc.anio), '<w:pStyle w:val="Heading1"/>');
+    doc.sugerencias.forEach(f => {
+      if (f.tipo === 'mes') body += p(r(f.texto), '<w:pStyle w:val="Heading2"/><w:keepNext/>');
+      else if (f.tipo === 'dia') body += p(r(f.texto, '<w:b/>'), '<w:keepNext/><w:spacing w:before="80" w:after="20"/>');
+      else if (f.sin) body += p(r(`${f.momento}: sin canto marcado`, '<w:i/><w:color w:val="80868B"/><w:sz w:val="18"/>'), TIGHT);
+      else body += p(r(`${f.momento}: ${f.nro} · ${f.titulo}`, '<w:sz w:val="18"/>'), TIGHT);
+    });
+    body += finSec(2);
+  }
+  doc.gracias.forEach(b => {
+    if (b.tipo === 'h2') body += p(r(b.texto), '<w:pStyle w:val="Heading1"/>');
+    else if (b.tipo === 'h3') body += p(r(b.texto), '<w:pStyle w:val="Heading2"/>');
+    else body += p(r(b.texto));
+  });
+  const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const document = `${XML_HEAD}<w:document ${W_NS}><w:body>${body}${sect(1)}</w:body></w:document>`;
+  const styles = `${XML_HEAD}<w:styles ${W_NS}>
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="es-ES"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="2400" w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="56"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="60"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="40"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="22"/></w:rPr></w:style>
+</w:styles>`;
+  const props = docProps(doc.titulo);
+  return makeZip([
+    { name: '[Content_Types].xml', data: `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>` },
+    { name: '_rels/.rels', data: rels([['rId1', REL + '/officeDocument', 'word/document.xml'],
+      ['rId2', PKG_REL + '/metadata/core-properties', 'docProps/core.xml'], ['rId3', REL + '/extended-properties', 'docProps/app.xml']]) },
+    { name: 'docProps/core.xml', data: props.core },
+    { name: 'docProps/app.xml', data: props.app },
+    { name: 'word/document.xml', data: document },
+    { name: 'word/styles.xml', data: styles },
+    { name: 'word/_rels/document.xml.rels', data: rels([['rId1', REL + '/styles', 'styles.xml']]) }
+  ], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+
+function buildLibroOdt(doc) {
+  const paper = papelDoc(doc);
+  const p = (style, inner) => `<text:p text:style-name="${style}">${inner}</text:p>`;
+  const h = (style, text, level) => `<text:h text:style-name="${style}" text:outline-level="${level}">${odtText(text)}</text:h>`;
+  const sec = (name, inner) => `<text:section text:style-name="DosCols" text:name="${name}">${inner}</text:section>`;
+  let portada = p('Kicker', odtText(doc.destino)) + p('Portada', odtText(doc.titulo)) + p('Centro', odtText(doc.subtitulo));
+  let resena = h('TituloSec', 'Nuestra comunidad', 1);
+  String(doc.resena || '').split(/\n\s*\n/).map(t => t.trim()).filter(Boolean)
+    .forEach(t => { resena += p('Standard', odtText(t)); });
+  let alfa = h('TituloSec', 'Índice alfabético', 1);
+  doc.alfa.forEach(f => { alfa += p('Indice', odtText(`${f.nro}. ${f.titulo}`)); });
+  let cantos = '';
+  let mom = '', tmp = '';
+  doc.canciones.forEach(c => {
+    if (c.momento !== mom) { mom = c.momento; tmp = ''; cantos += h(mom === doc.canciones[0].momento ? 'TituloSec' : 'TituloMom', mom, 1); }
+    if (c.tiempo !== tmp) { tmp = c.tiempo; cantos += p('Tiempo', odtText(tmp)); }
+    cantos += h('Canto', `${c.nro}. ${c.title}`, 2);
+    if (c.creditos) cantos += p('Credito', odtText(c.creditos));
+    for (const l of lineasCantoLibro(c, doc)) {
+      if (l.kind === 'blank') cantos += p('MonoCol', '');
+      else if (l.kind === 'chord') cantos += p('AcordesCol', odtText(l.text));
+      else if (l.kind === 'lyric') cantos += p('MonoCol', odtText(l.text));
+      else if (l.kind === 'comment') cantos += p('Comentario', odtText(l.text));
+      else if (l.kind === 'voice') cantos += p('Voz', odtText(l.text));
+      else cantos += p('Seccion', odtText(l.text));
+    }
+  });
+  let indice = h('TituloSec', 'Índice por momentos litúrgicos', 1);
+  doc.porMomento.forEach(f => {
+    if (f.seccion) indice += p(f.tiempo ? 'Tiempo' : 'Seccion', odtText(f.titulo));
+    else indice += p('Indice', odtText(`${f.nro}. ${f.titulo}`));
+  });
+  let sug = '';
+  if (doc.sugerencias) {
+    sug = h('TituloSec', 'Cancioneros sugeridos · ' + doc.anio, 1);
+    doc.sugerencias.forEach(f => {
+      if (f.tipo === 'mes') sug += h('Canto', f.texto, 2);
+      else if (f.tipo === 'dia') sug += p('Tiempo', odtText(f.texto));
+      else if (f.sin) sug += p('Comentario', odtText(`${f.momento}: sin canto marcado`));
+      else sug += p('Indice', odtText(`${f.momento}: ${f.nro} · ${f.titulo}`));
+    });
+  }
+  let gracias = '';
+  doc.gracias.forEach(b => {
+    if (b.tipo === 'h2') gracias += h('TituloSec', b.texto, 1);
+    else if (b.tipo === 'h3') gracias += h('Canto', b.texto, 2);
+    else gracias += p('Standard', odtText(b.texto));
+  });
+  const body = portada + resena + sec('IndiceAlfa', alfa) + sec('Cantos', cantos) + sec('IndiceMomentos', indice)
+    + (sug ? sec('Sugerencias', sug) : '') + gracias;
+  const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"';
+  const fonts = '<office:font-face-decls><style:font-face style:name="Arial" svg:font-family="Arial" style:font-family-generic="swiss"/><style:font-face style:name="Courier New" svg:font-family="\'Courier New\'" style:font-family-generic="modern" style:font-pitch="fixed"/></office:font-face-decls>';
+  const ps = (name, para, textProps, extra = '') => `<style:style style:name="${name}" style:family="paragraph" style:parent-style-name="Standard"${extra}><style:paragraph-properties ${para}/><style:text-properties ${textProps}/></style:style>`;
+  const mono = 'style:font-name="Courier New" fo:font-size="9pt"';
+  const tight = 'fo:margin-top="0cm" fo:margin-bottom="0cm"';
+  const autoStyles = `<office:automatic-styles>
+<style:style style:name="DosCols" style:family="section"><style:section-properties fo:margin-top="0.2cm" fo:margin-bottom="0.2cm"><style:columns fo:column-count="2" fo:column-gap="0.5cm"/></style:section-properties></style:style>
+${ps('TituloSec', 'fo:margin-top="0.2cm" fo:margin-bottom="0.12cm" fo:keep-with-next="always" fo:break-before="page"', 'fo:font-size="14pt" fo:font-weight="bold"', ' style:default-outline-level="1"')}
+${ps('TituloMom', 'fo:margin-top="0.28cm" fo:margin-bottom="0.1cm" fo:keep-with-next="always"', 'fo:font-size="14pt" fo:font-weight="bold"', ' style:default-outline-level="1"')}
+${ps('Canto', 'fo:margin-top="0.18cm" fo:margin-bottom="0.06cm" fo:keep-with-next="always"', 'fo:font-size="11pt" fo:font-weight="bold"', ' style:default-outline-level="2"')}
+${ps('Portada', 'fo:margin-top="3.2cm" fo:margin-bottom="0.4cm" fo:text-align="center"', 'fo:font-size="28pt" fo:font-weight="bold"')}
+${ps('Kicker', 'fo:margin-top="2.4cm" fo:margin-bottom="0.2cm" fo:text-align="center"', 'fo:font-size="12pt" fo:color="#5f6368"')}
+${ps('Centro', 'fo:text-align="center" fo:margin-bottom="0.6cm"', 'fo:color="#5f6368"')}
+${ps('Tiempo', 'fo:margin-top="0.16cm" fo:margin-bottom="0.06cm" fo:keep-with-next="always"', 'fo:font-weight="bold"')}
+${ps('Indice', tight, 'fo:font-size="10pt"')}
+${ps('Credito', tight, 'fo:font-style="italic" fo:color="#5f6368" fo:font-size="8pt"')}
+${ps('MonoCol', tight, mono)}
+${ps('AcordesCol', tight, `${mono} fo:font-weight="bold" fo:color="#c5221f"`)}
+${ps('Comentario', tight, 'fo:font-style="italic" fo:color="#5f6368" fo:font-size="8pt"')}
+${ps('Voz', 'fo:margin-top="0.12cm" fo:margin-bottom="0cm"', 'fo:font-weight="bold" fo:color="#1967d2" fo:font-size="8pt"')}
+${ps('Seccion', 'fo:margin-top="0.12cm" fo:margin-bottom="0.04cm" fo:keep-with-next="always"', 'fo:font-weight="bold" fo:color="#1a73e8" fo:font-size="9pt"')}
+</office:automatic-styles>`;
+  const content = `${XML_HEAD}<office:document-content ${NS} office:version="1.2">${fonts}${autoStyles}<office:body><office:text>${body}</office:text></office:body></office:document-content>`;
+  const styles = `${XML_HEAD}<office:document-styles ${NS} office:version="1.2">${fonts}<office:styles>
+<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.14cm"/><style:text-properties style:font-name="Arial" fo:font-size="11pt" fo:language="es" fo:country="ES"/></style:default-style>
+<style:style style:name="Standard" style:family="paragraph" style:class="text"/>
+</office:styles><office:automatic-styles><style:page-layout style:name="Pagina"><style:page-layout-properties fo:page-width="${paper.wc}" fo:page-height="${paper.hc}" fo:margin-top="1.5cm" fo:margin-bottom="1.5cm" fo:margin-left="1.5cm" fo:margin-right="1.5cm"/></style:page-layout></office:automatic-styles>
+<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Pagina"/></office:master-styles></office:document-styles>`;
+  const meta = `${XML_HEAD}<office:document-meta ${NS} office:version="1.2"><office:meta><dc:title>${xmlEsc(doc.titulo)}</dc:title><meta:generator>${xmlEsc(APP_INFO.nombre)} ${xmlEsc(APP_INFO.version)}</meta:generator></office:meta></office:document-meta>`;
+  const MIME = 'application/vnd.oasis.opendocument.text';
+  return makeZip([
+    { name: 'mimetype', data: MIME },
+    { name: 'META-INF/manifest.xml', data: `${XML_HEAD}<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:version="1.2" manifest:media-type="${MIME}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/></manifest:manifest>` },
+    { name: 'content.xml', data: content },
+    { name: 'styles.xml', data: styles },
+    { name: 'meta.xml', data: meta }
+  ], MIME);
+}
+
+const LIBRO_DOC_FORMATS = {
+  docx: { build: buildLibroDocx, ext: '.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', desc: 'Documento de Word', label: 'Word' },
+  odt: { build: buildLibroOdt, ext: '.odt', mime: 'application/vnd.oasis.opendocument.text', desc: 'Documento OpenDocument', label: 'OpenDocument' }
+};
+
+async function saveLibroDoc(fmt) {
+  const doc = typeof armarLibroDocumento === 'function' ? armarLibroDocumento() : null;
+  if (!doc) { toast('Marca al menos una canción para exportar el libro'); return; }
+  const f = LIBRO_DOC_FORMATS[fmt];
+  const nombre = 'Libro de la Biblioteca - ' + (doc.destino || doc.titulo);
+  const save = await pickSaveTarget(safeFileName(nombre) + f.ext, f.mime, f.ext, f.desc);
+  if (!save) return;
+  const blob = f.build(doc);
+  const saved = await save(blob);
+  if (!saved) return;
+  toast(`Libro guardado: ${saved} (${fileSize(blob)}). Ábrelo en ${f.label} para personalizarlo. Índices, cantos y sugerencias van a doble columna.`, 7000);
+}
+
+function exportLibroDoc(fmt) {
+  if (typeof openPrintPreview !== 'function') { toast('No se pudo abrir el libro'); return; }
+  openPrintPreview('libro', { exportar: fmt });
 }
 
 // ============ EXPORTAR ============

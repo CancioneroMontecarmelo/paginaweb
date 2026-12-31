@@ -2,6 +2,9 @@
  * reproductor.js — Reproductor de la Biblioteca (reproductor.html), sin sesión. Con el aspecto del editor
  * («YouTube Music»): menú a la izquierda (abajo en el celular), carátulas, la cola a la derecha y la barra abajo.
  *
+ *  - Ver en HTML (#html): índice fijo por tiempo litúrgico, ciclo y momento de la misa; la lista, la canción
+ *    con letra y acordes, y volver al listado o al menú sin perder el índice.
+ *  - Lecturas (#lecturas): las de la misa abierta (con fecha) o las de hoy, con selector de día. Solo lectura.
  *  - Inicio: el próximo domingo y estanterías (cancioneros de misa, tus listas, sugeridas, cada momento), y
  *    «Crear nueva misa»: un canto por momento según las lecturas de la fecha elegida, guardado como cancionero.
  *    Se puede elegir una celebración (bautizo, matrimonio, funeral…) con sus momentos propios, agregar o quitar
@@ -54,6 +57,8 @@ const esc = (s) => escapeHtml(s == null ? "" : s);
 // ============ ÍCONOS (los mismos del editor) ============
 const ICONOS = {
   inicio: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
+  html: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
+  lecturas: "M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z",
   buscar: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
   biblioteca: "M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 5h-3v5.5c0 1.38-1.12 2.5-2.5 2.5S10 13.88 10 12.5s1.12-2.5 2.5-2.5c.57 0 1.08.19 1.5.51V5h4v2zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6z",
   nota: "M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z",
@@ -140,7 +145,9 @@ const st = {
   vista: "inicio",
   estantes: [], // las colas de las estanterías de Inicio
   mezclador: null,
-  vivo: null
+  vivo: null,
+  lectFecha: "",
+  htmlNav: { tipo: "menu" }
 };
 
 // ============ SERVIDOR ============
@@ -211,11 +218,13 @@ function mostrarVista(v) {
     b.classList.toggle("activa", b.dataset.vista === v);
     b.setAttribute("aria-selected", b.dataset.vista === v);
   });
-  for (const id of ["inicio", "canciones", "listas", "sonando", "vivo"]) $("#vista-" + id).hidden = id !== v;
+  for (const id of ["inicio", "html", "canciones", "listas", "sonando", "lecturas", "vivo"]) $("#vista-" + id).hidden = id !== v;
   document.body.dataset.vista = v;
   if (v !== "sonando") document.body.classList.remove("cola-abierta");
   moverA(document.scrollingElement, 0);
   if (v === "inicio" && inicioViejo && st.biblioteca.length) pintarInicio();
+  if (v === "html") pintarHtml();
+  if (v === "lecturas") pintarLecturasRp();
   if (v === "listas") {
     pintarListas();
     if (!st.misas) cargarMisas();
@@ -305,6 +314,7 @@ async function cargarBiblioteca() {
       pintarCanciones();
       if (st.vista === "inicio") pintarInicio();
       else inicioViejo = true;
+      if (st.vista === "html") pintarHtml();
     }).catch(() => {});
   } else {
     try {
@@ -970,6 +980,7 @@ function pintarMisas() {
 function colaDeMisa(m) {
   return {
     nombre: m.nombre || "Cancionero de misa", tipo: "misa", misaId: m.id, comunidad: m.comunidad || "", fechaUso: m.fechaUso || "",
+    fechaLecturas: m.fechaLecturas || "",
     items: m.momentos.flatMap((x, mi) => x.canciones.map((c, ci) => ({
       cancionId: c.cancionId, desplazamiento: c.desplazamiento || 0, momento: x.momento, capo: c.capo || 0, velocidad: c.velocidad || 1,
       ...(c.scroll ? { scroll: c.scroll } : {}), mi, ci
@@ -1040,6 +1051,7 @@ async function recordarMisaGuardada(c) {
       c.misaId = m.id;
       c.comunidad = m.comunidad || c.comunidad || "";
       if (m.fechaUso) c.fechaUso = m.fechaUso;
+      if (m.fechaLecturas) c.fechaLecturas = m.fechaLecturas;
       misaFirma = firmaMisa(m);
       guardarSonando();
     } else misaFirma = "";
@@ -1659,11 +1671,13 @@ function recuperarSonando(s) {
   avisar(`Seguís en «${s.cola.nombre}»: tocá ▶ abajo para continuar.`);
 }
 
-// Al abrir: un enlace distinto arma su cola; si no, sigue con la guardada
+// Al abrir: un enlace distinto arma su cola; si no, sigue con la guardada. #html y #lecturas muestran esa vista.
 function arrancar() {
   const h = location.hash, s = /^#(vivo=|pantalla)/.test(h) ? null : sonandoGuardado();
-  if (s && (!h || h === s.hash)) recuperarSonando(s);
-  else leerHash();
+  if (s && (!h || h === s.hash)) {
+    recuperarSonando(s);
+    if (hashEsIndice(h)) leerHash();
+  } else leerHash();
   // El teléfono que manejaba una pantalla vuelve a conectarse solo
   const p = guardado("mc-rp-pantalla", "");
   if (!tv && !remoto && codigoValido(p)) conectarPantalla(p);
@@ -3619,6 +3633,287 @@ function dejarVivo(limpiarHash = true) {
   pedirPantalla();
 }
 
+// ============ VER EN HTML ============
+// Índice fijo: tiempos, ciclos y carpetas de Momentos litúrgicos. Una canción va a un tiempo si tiene
+// esa etiqueta o está en Tiempos litúrgicos/<tiempo>; a un ciclo si el título o las etiquetas dicen
+// «ciclo A/B/C»; a un momento si está en esa carpeta, o (sin carpeta) si tiene la etiqueta del momento.
+
+const HTML_TIEMPOS = ["Adviento", "Navidad", "Tiempo ordinario", "Cuaresma", "Semana Santa", "Pascua", "Pentecostés"];
+const HTML_ORDEN_MOMENTOS = ["Entrada", "Perdón", "Acto penitencial", "Gloria", "Salmos", "Salmo responsorial",
+  "Leccionales", "Aleluya", "Post evangelio", "Ofertorio", "Santo", "Padrenuestro", "Padre Nuestro", "Paz",
+  "Cordero", "Cordero de Dios", "Comunión", "Acción de gracias", "Salida", "Marianos", "Canto a María",
+  "Espíritu Santo", "Matrimonio", "Rosario", "Liturgias especiales"];
+const ALIAS_MOMENTO_HTML = {
+  salmos: "Salmo responsorial", perdon: "Acto penitencial", marianos: "Canto a María",
+  cordero: "Cordero de Dios", padrenuestro: "Padre Nuestro"
+};
+
+const rutasCancion = (c) => {
+  const out = [];
+  const add = (r) => { const t = String(r || "").trim(); if (t && !out.includes(t)) out.push(t); };
+  add(c?.carpeta);
+  (c?.carpetasExtra || []).forEach(add);
+  return out;
+};
+const partesRuta = (r) => String(r || "").split("/").map((s) => s.trim()).filter(Boolean);
+const tieneTagHtml = (c, nombre) => (c.etiquetas || []).some((t) => tagNorm(t) === tagNorm(nombre));
+const deTiempoHtml = (c, tiempo) => tieneTagHtml(c, tiempo) || rutasCancion(c).some((r) => {
+  const p = partesRuta(r);
+  return p[0] === "Tiempos litúrgicos" && tagNorm(p[1] || "") === tagNorm(tiempo);
+});
+const deCicloHtml = (c, letra) => {
+  const re = new RegExp("ciclo\\s*" + letra + "\\b", "i");
+  return re.test(c.titulo || "") || (c.etiquetas || []).some((t) => re.test(t));
+};
+const carpetasMomentoHtml = (c) => {
+  const out = [];
+  for (const r of rutasCancion(c)) {
+    const p = partesRuta(r);
+    if (p[0] === "Momentos litúrgicos" && p[1] && !out.includes(p[1])) out.push(p[1]);
+  }
+  return out;
+};
+const tagDeMomentoHtml = (c, momento) => {
+  const alias = ALIAS_MOMENTO_HTML[tagNorm(momento)] || momento;
+  if (lit.esDelMomento(c, alias) || lit.esDelMomento(c, momento)) return true;
+  if (tagNorm(momento) === "marianos")
+    return (c.etiquetas || []).some((t) => /marian/i.test(t)) || lit.esDelMomento(c, "Canto a María");
+  return tieneTagHtml(c, momento);
+};
+const momentosHtmlDe = (c, nombres) => {
+  const deCarpeta = carpetasMomentoHtml(c);
+  if (deCarpeta.length) return deCarpeta;
+  if (rutasCancion(c).length) return [];
+  return nombres.filter((m) => tagDeMomentoHtml(c, m));
+};
+const claveCarpetaHtml = (m) => lit.claveMomento(ALIAS_MOMENTO_HTML[tagNorm(m)] || m);
+const nombresMomentosHtml = () => {
+  const set = new Set();
+  for (const c of st.biblioteca) carpetasMomentoHtml(c).forEach((m) => set.add(m));
+  const carpetas = [...set];
+  const hayCarpeta = (nombre) => carpetas.some((f) => tagNorm(f) === tagNorm(nombre) || claveCarpetaHtml(f) === claveCarpetaHtml(nombre));
+  for (const c of st.biblioteca) {
+    if (rutasCancion(c).length) continue;
+    for (const m of lit.MOMENTOS_MISA) if (tagDeMomentoHtml(c, m) && !hayCarpeta(m)) set.add(m);
+  }
+  const orden = (n) => {
+    const i = HTML_ORDEN_MOMENTOS.findIndex((x) => tagNorm(x) === tagNorm(n));
+    return i < 0 ? 999 : i;
+  };
+  return [...set].sort((a, b) => orden(a) - orden(b) || a.localeCompare(b, "es"));
+};
+const cancionesDeHtml = (nav) => {
+  const lista = st.biblioteca.filter((c) => {
+    if (nav.grupo === "tiempo") return deTiempoHtml(c, nav.nombre);
+    if (nav.grupo === "ciclo") return deCicloHtml(c, nav.nombre);
+    if (nav.grupo === "momento") {
+      const moms = momentosHtmlDe(c, nombresMomentosHtml());
+      return nav.nombre === "Otros" ? !moms.length : moms.some((m) => tagNorm(m) === tagNorm(nav.nombre));
+    }
+    return false;
+  });
+  return lista.sort((a, b) => String(a.titulo).localeCompare(String(b.titulo), "es"));
+};
+const hashDeHtml = (nav) => {
+  if (!nav || nav.tipo === "menu") return "#html";
+  if (nav.tipo === "lista") return "#html=" + nav.grupo + "/" + encodeURIComponent(nav.nombre);
+  const cola = nav.grupo ? nav.grupo + "/" + encodeURIComponent(nav.nombre) + "/" : "cancion/";
+  return "#html=" + cola + encodeURIComponent(nav.id);
+};
+const decHash = (s) => {
+  try { return decodeURIComponent(s); } catch (_) { return s; }
+};
+function parseHashHtml(valor) {
+  if (!valor) return { tipo: "menu" };
+  const partes = valor.split("/");
+  if (partes[0] === "cancion") return { tipo: "cancion", id: decHash(partes.slice(1).join("/")) };
+  if (["tiempo", "ciclo", "momento"].includes(partes[0])) {
+    const nombre = decHash(partes[1] || "");
+    if (!nombre) return { tipo: "menu" };
+    if (partes[2]) return { tipo: "cancion", id: decHash(partes.slice(2).join("/")), grupo: partes[0], nombre };
+    return { tipo: "lista", grupo: partes[0], nombre };
+  }
+  return { tipo: "menu" };
+}
+
+const hashEsIndice = (h = location.hash) => /^#(html|lecturas)(=|$)/.test(h);
+function irHtml(nav) {
+  st.htmlNav = nav || { tipo: "menu" };
+  const h = hashDeHtml(st.htmlNav);
+  if (location.hash === h) {
+    mostrarVista("html");
+    return;
+  }
+  location.hash = h;
+}
+function irLecturas(fecha) {
+  if (fecha) st.lectFecha = fecha;
+  const h = st.lectFecha && st.lectFecha !== lit.hoyIso() ? "#lecturas=" + st.lectFecha : "#lecturas";
+  if (location.hash === h) {
+    mostrarVista("lecturas");
+    return;
+  }
+  location.hash = h;
+}
+
+let turnoHtml = 0;
+let htmlAudioId = "";
+
+function pintarMenuHtml() {
+  const momentos = nombresMomentosHtml();
+  const cuenta = (fn) => st.biblioteca.filter(fn).length;
+  const chip = (grupo, nombre, n) =>
+    `<button type="button" class="rp-html-item" data-html-grupo="${esc(grupo)}" data-html-nombre="${esc(nombre)}">${esc(nombre)} <small>${n}</small></button>`;
+  const grupo = (titulo, items) => items.length
+    ? `<section class="rp-html-grupo"><h3>${esc(titulo)}</h3><div class="rp-html-items">${items.join("")}</div></section>` : "";
+  $("#rp-html").innerHTML = `<div class="rp-html-menu">
+      <h2>Ver en HTML</h2>
+      <p class="rp-aviso">Elegí un tiempo litúrgico, un ciclo o un momento de la misa. La lista se abre aquí; al volver, el índice sigue igual.</p>
+      ${st.biblioteca.length ? "" : `<p class="rp-aviso">${$("#rp-estado-bib")?.textContent || "Cargando la Biblioteca…"}</p>`}
+      ${grupo("Tiempos litúrgicos", HTML_TIEMPOS.map((t) => chip("tiempo", t, cuenta((c) => deTiempoHtml(c, t)))))}
+      ${grupo("Ciclos", ["A", "B", "C"].map((l) =>
+        `<button type="button" class="rp-html-item" data-html-grupo="ciclo" data-html-nombre="${l}">Ciclo ${l} <small>${cuenta((c) => deCicloHtml(c, l))}</small></button>`))}
+      ${grupo("Momentos de la misa", [
+        ...momentos.map((m) => chip("momento", m, cuenta((c) => momentosHtmlDe(c, momentos).some((x) => tagNorm(x) === tagNorm(m))))),
+        chip("momento", "Otros", cuenta((c) => !momentosHtmlDe(c, momentos).length))
+      ])}
+    </div>`;
+}
+
+function pintarListaHtml(nav) {
+  const lista = cancionesDeHtml(nav);
+  const titulo = nav.grupo === "ciclo" ? "Ciclo " + nav.nombre : nav.nombre;
+  const sobre = nav.grupo === "tiempo" ? "Tiempo litúrgico" : nav.grupo === "ciclo" ? "Ciclo" : "Momento de la misa";
+  $("#rp-html").innerHTML = `<div class="rp-html-lista">
+      <div class="rp-html-cabeza">
+        <button type="button" class="rp-btn" data-html-volver="menu">Volver al menú</button>
+        <span><small>${esc(sobre)}</small><h2>${esc(titulo)}</h2></span>
+      </div>
+      ${lista.length ? `<ul class="rp-lista">${lista.map((c) => {
+        const cred = creditsText(normalizeCredits({ letra: c.letraDe, musica: c.musicaDe }));
+        const rep = audiosReproducibles(c);
+        const sub = [rep.some((a) => !esVideo(a)) ? "♪ con audio" : rep.length ? "▶ con video" : "sin audio", cred].filter(Boolean).join(" · ");
+        return `<li><button type="button" class="rp-fila" data-html-cancion="${esc(c.id)}"><b>${esc(c.titulo)}</b><small>${esc(sub)}</small></button></li>`;
+      }).join("")}</ul>` : `<p class="rp-aviso">No hay canciones en este grupo.</p>`}
+    </div>`;
+}
+
+async function pintarCancionHtml(nav) {
+  const entrada = st.porId.get(nav.id) || { id: nav.id, titulo: "Canción", audios: [] };
+  const lista = nav.grupo ? cancionesDeHtml(nav) : [entrada];
+  const t = ++turnoHtml;
+  $("#rp-html").innerHTML = `<div class="rp-html-cancion">
+      <div class="rp-html-cabeza">
+        <button type="button" class="rp-btn" data-html-volver="lista">Volver al listado</button>
+        <span><small>${esc(nav.nombre ? (nav.grupo === "ciclo" ? "Ciclo " + nav.nombre : nav.nombre) : "Canción")}</small>
+          <h2>${esc(entrada.titulo || "Canción")}</h2></span>
+      </div>
+      <p class="rp-aviso" id="rp-html-audio" hidden></p>
+      <article class="song-render rp-letra" id="rp-html-letra"><div class="rp-vacio"><p>Cargando la letra…</p></div></article>
+    </div>`;
+  const audioNota = $("#rp-html-audio");
+  const reps = audiosReproducibles(entrada);
+  if (reps.length) {
+    audioNota.hidden = false;
+    audioNota.textContent = reps.some((a) => !esVideo(a))
+      ? "El audio suena con la barra de abajo."
+      : "Esta canción tiene video: se puede escuchar en Reproduciendo.";
+    if (htmlAudioId !== entrada.id) {
+      htmlAudioId = entrada.id;
+      colaPropia({
+        nombre: nav.grupo === "ciclo" ? "Ciclo " + nav.nombre : (nav.nombre || "Ver en HTML"),
+        tipo: "biblioteca",
+        items: lista.map((c) => ({ cancionId: c.id, desplazamiento: 0 }))
+      });
+      const i = Math.max(0, lista.findIndex((c) => c.id === entrada.id));
+      reproducir(i, true);
+    }
+  } else {
+    audioNota.hidden = false;
+    audioNota.textContent = "Esta canción no tiene audio: se canta con la letra.";
+  }
+  try {
+    const r = await textoCancion(nav.id);
+    if (t !== turnoHtml) return;
+    $("#rp-html-letra").innerHTML = htmlCancion(r, 0, entrada);
+    const h2 = $("#rp-html .rp-html-cabeza h2");
+    if (h2) h2.textContent = r.doc.title || entrada.titulo || "Canción";
+  } catch (e) {
+    if (t === turnoHtml) $("#rp-html-letra").innerHTML = `<div class="rp-vacio"><p>${esc(e.message)}</p></div>`;
+  }
+}
+
+function pintarHtml() {
+  const nav = st.htmlNav || { tipo: "menu" };
+  if (nav.tipo === "cancion") return pintarCancionHtml(nav);
+  htmlAudioId = nav.tipo === "lista" ? htmlAudioId : "";
+  if (nav.tipo === "lista") return pintarListaHtml(nav);
+  pintarMenuHtml();
+}
+
+// ============ LECTURAS ============
+
+const misaConFecha = () => (st.cola?.tipo === "misa" && /^\d{4}-\d{2}-\d{2}$/.test(st.cola.fechaUso || "") ? st.cola : null);
+const fechaLecturasMisa = (c) => (c && (c.fechaLecturas || c.fechaUso)) || "";
+let lectClaveMisa = "";
+function alinearFechaLecturas() {
+  const misa = misaConFecha();
+  const clave = misa ? (misa.misaId || "") + "|" + (misa.fechaUso || "") : "";
+  if (clave !== lectClaveMisa) {
+    lectClaveMisa = clave;
+    st.lectFecha = fechaLecturasMisa(misa) || lit.hoyIso();
+  } else if (!st.lectFecha) st.lectFecha = fechaLecturasMisa(misa) || lit.hoyIso();
+}
+
+let turnoLect = 0;
+async function pintarLecturasRp() {
+  const box = $("#rp-lecturas");
+  const de = $("#rp-lect-de");
+  const input = $("#rp-lect-fecha");
+  const misa = misaConFecha();
+  const fechaMisa = fechaLecturasMisa(misa);
+  alinearFechaLecturas();
+  if (input && input.value !== st.lectFecha) input.value = st.lectFecha;
+  const fecha = st.lectFecha;
+  const usarMisa = !!(misa?.misaId && fecha === fechaMisa);
+  de.textContent = usarMisa
+    ? `Lecturas de «${misa.nombre}» (${lit.fechaLarga(misa.fechaUso)})`
+    : misa && fecha === (fechaMisa || misa.fechaUso)
+      ? `Lecturas de «${misa.nombre}»`
+      : fecha === lit.hoyIso() ? "Lecturas de hoy" : `Lecturas del ${lit.fechaLarga(fecha)}`;
+  const t = ++turnoLect;
+  box.innerHTML = `<p class="rp-aviso">Cargando las lecturas…</p>`;
+  let l;
+  try {
+    l = (await leer(usarMisa ? { accion: "lecturas", misa: misa.misaId } : { accion: "lecturas", fecha })).lecturas;
+  } catch (e) {
+    if (t === turnoLect) box.innerHTML = `<p class="rp-aviso">No se pudieron traer las lecturas: ${esc(e.message)}</p>`;
+    return;
+  }
+  if (t !== turnoLect) return;
+  const fuente = l?.propias ? `<p class="lect-fuente">Texto corregido para este cancionero.</p>`
+    : l?.fuente ? `<p class="lect-fuente">Fuente: <a href="${esc(l.fuente)}" target="_blank" rel="noopener">eucaristiadiaria.cl</a>,
+      Área de Liturgia del Arzobispado de Santiago.</p>` : "";
+  if (!l?.disponible) {
+    box.innerHTML = `<p class="rp-aviso">Las lecturas del ${esc(lit.fechaLarga(fecha))} todavía no están publicadas.</p>${fuente}`;
+    return;
+  }
+  const bloque = (b) => {
+    const x = esc(b.x).replace(/\n/g, "<br>");
+    if (b.t === "h") return `<h4>${x}</h4>`;
+    if (b.t === "c") return `<p class="lect-cita">${x}</p>`;
+    if (b.t === "e") return `<p class="lect-lema">${x}</p>`;
+    return `<p>${x}</p>`;
+  };
+  box.innerHTML = `<div class="lect-cabeza">
+      <strong>${esc(lit.tituloLiturgico(l.titulo) || l.dia || lit.nombreDelDia(fecha))}</strong>
+      <small>${esc([l.dia || lit.fechaLarga(fecha), l.color && "Color " + String(l.color).toLowerCase()].filter(Boolean).join(" · "))}</small>
+    </div>
+    ${(l.secciones || []).map((s) => `<details class="lect-seccion"${s.id === "liturgia" || s.id === "evangelio" || l.propias ? " open" : ""}>
+      <summary>${esc(s.nombre)}</summary>${s.bloques.map(bloque).join("")}</details>`).join("")}
+    ${fuente}`;
+}
+
 // ============ ENLACES ============
 
 function leerHash() {
@@ -3646,6 +3941,17 @@ function leerHash() {
     $("#rp-buscar").value = valor;
     pintarCanciones();
   } else if (clave === "misa" && valor) abrirMisa(valor);
+  else if (clave === "html") {
+    try { st.htmlNav = parseHashHtml(resto.join("=")); }
+    catch (_) { st.htmlNav = { tipo: "menu" }; }
+    mostrarVista("html");
+  } else if (clave === "lecturas") {
+    const misa = misaConFecha();
+    lectClaveMisa = misa ? (misa.misaId || "") + "|" + (misa.fechaUso || "") : "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) st.lectFecha = valor;
+    else alinearFechaLecturas();
+    mostrarVista("lecturas");
+  }
   else if (clave === "vivo" && /^\d{4}$/.test(valor)) seguirVivo(valor);
   else if (clave === "pantalla" && !tv) iniciarPantalla();
   else if (clave === "control" && codigoValido(valor)) {
@@ -3676,13 +3982,42 @@ function cambiarVoz(k) {
 function conectar() {
   document.querySelector(".rp-pestanas").addEventListener("click", (e) => {
     const b = e.target.closest("[data-vista]");
-    if (b) mostrarVista(b.dataset.vista);
+    if (!b) return;
+    if (b.dataset.vista === "html") return irHtml({ tipo: "menu" });
+    if (b.dataset.vista === "lecturas") {
+      alinearFechaLecturas();
+      return irLecturas();
+    }
+    if (hashEsIndice()) history.replaceState(null, "", location.pathname + location.search);
+    mostrarVista(b.dataset.vista);
   });
   // La marca lleva al Inicio sin recargar: no corta lo que está sonando
   $("#rp-marca").addEventListener("click", (e) => {
     e.preventDefault();
+    if (hashEsIndice()) history.replaceState(null, "", location.pathname + location.search);
     mostrarVista("inicio");
     scrollTo({ top: 0, behavior: "smooth" });
+  });
+  $("#rp-html").addEventListener("click", (e) => {
+    const grupo = e.target.closest("[data-html-grupo]");
+    if (grupo) return irHtml({ tipo: "lista", grupo: grupo.dataset.htmlGrupo, nombre: grupo.dataset.htmlNombre });
+    const cancion = e.target.closest("[data-html-cancion]");
+    if (cancion) {
+      const nav = st.htmlNav || {};
+      return irHtml({ tipo: "cancion", id: cancion.dataset.htmlCancion, grupo: nav.grupo, nombre: nav.nombre });
+    }
+    const volver = e.target.closest("[data-html-volver]");
+    if (!volver) return;
+    if (volver.dataset.htmlVolver === "menu") return irHtml({ tipo: "menu" });
+    const nav = st.htmlNav || {};
+    if (nav.grupo && nav.nombre) return irHtml({ tipo: "lista", grupo: nav.grupo, nombre: nav.nombre });
+    irHtml({ tipo: "menu" });
+  });
+  $("#rp-lect-fecha").addEventListener("change", () => {
+    const f = $("#rp-lect-fecha").value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f)) return;
+    st.lectFecha = f;
+    irLecturas(f);
   });
   let espera = 0;
   $("#rp-buscar").addEventListener("input", () => {
@@ -3959,6 +4294,7 @@ function conectar() {
   window.addEventListener("pagehide", () => guardarSonando());
   activarPosturas($("#rp-letra"));
   activarPosturas($("#rp-vivo-letra"));
+  activarPosturas($("#rp-html"));
   conectarMedios();
   conectarEscenario();
   conectarControlesPantalla();

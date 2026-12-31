@@ -1047,3 +1047,54 @@ body.rp-tv #rp-video { position: fixed; right: 2vw; bottom: 3vh; z-index: 160; w
 .rp-letra .lyric-line { transition: opacity 0.25s, color 0.25s; }
 .rp-letra.karaoke .lyric-line { opacity: 0.55; }
 .rp-letra.karaoke .lyric-line.cantando { opacity: 1; color: var(--rp-acento); font-weight: 650; }
+
+/* ============ VER EN HTML ============ */
+.rp-html-menu h2, .rp-html-lista h2, .rp-html-cancion h2 { margin: 0 0 8px; font-size: 1.45rem; }
+.rp-html-grupo { margin: 1.25rem 0 0; }
+.rp-html-grupo h3 { margin: 0 0 10px; font-size: 0.95rem; font-weight: 600; color: var(--rp-suave); letter-spacing: 0.02em; }
+.rp-html-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-html-item {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px;
+  border: 1px solid var(--rp-linea); border-radius: 20px; background: var(--rp-panel); color: var(--rp-texto);
+  font: 500 14px/1.2 inherit; cursor: pointer;
+}
+.rp-html-item small { color: var(--rp-suave); font-weight: 500; }
+.rp-html-item:hover { background: var(--rp-hover); }
+.rp-html-cabeza { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.rp-html-cabeza span { display: grid; gap: 2px; min-width: 0; }
+.rp-html-cabeza small { color: var(--rp-suave); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.rp-html-cabeza h2 { margin: 0; }
+.rp-html-lista .rp-lista > li { padding: 2px 4px; }
+.rp-html-lista .rp-fila { width: 100%; }
+.rp-html-cancion .rp-letra { margin-top: 8px; }
+
+/* ============ LECTURAS ============ */
+.rp-lect-fecha { display: inline-flex; align-items: center; gap: 8px; color: var(--rp-suave); font-size: 0.9rem; }
+.rp-lect-fecha input {
+  font: inherit; color: var(--rp-texto); background: var(--rp-panel); border: 1px solid var(--rp-linea);
+  border-radius: 8px; padding: 6px 10px;
+}
+.rp-lecturas { max-width: 46rem; }
+.rp-lecturas .lect-cabeza { padding: 0.35rem 0 0.7rem; }
+.rp-lecturas .lect-cabeza strong {
+  display: block; font-family: Fraunces, Georgia, serif; font-weight: 600; color: var(--rp-acento);
+  font-size: 1.15rem; line-height: 1.3;
+}
+.rp-lecturas .lect-cabeza small { color: var(--rp-suave); }
+.rp-lecturas .lect-seccion { border-top: 1px solid var(--rp-linea); padding: 0.4rem 0; }
+.rp-lecturas .lect-seccion summary { cursor: pointer; font-weight: 600; color: var(--rp-texto); padding: 0.25rem 0; }
+.rp-lecturas .lect-seccion h4 {
+  margin: 0.8rem 0 0.25rem; font-size: 0.8rem; letter-spacing: 0.02em; text-transform: uppercase; color: var(--rp-acento);
+}
+.rp-lecturas .lect-seccion p { margin: 0 0 0.5rem; line-height: 1.5; }
+.rp-lecturas .lect-lema { font-style: italic; margin-top: 0.8rem; }
+.rp-lecturas .lect-cita { font-weight: 560; }
+.rp-lecturas .lect-fuente { font-size: 0.8rem; color: var(--rp-suave); border-top: 1px solid var(--rp-linea); padding: 0.6rem 0 0; margin: 0.6rem 0 0; }
+.rp-lecturas .lect-fuente a { color: inherit; }
+
+@media (max-width: 720px) {
+  .rp-html-item { min-height: 44px; font-size: 15px; }
+  .rp-html-cabeza .rp-btn { width: 100%; }
+  .rp-lect-fecha { width: 100%; justify-content: space-between; }
+  .rp-bloque-cabeza { flex-wrap: wrap; }
+}

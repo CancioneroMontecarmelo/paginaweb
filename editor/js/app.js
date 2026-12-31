@@ -463,7 +463,10 @@ const MENUS = [
       { label: 'OpenDocument (.odt)…', action: 'exportOdt' },
       { label: 'Página web (.html)…', action: 'exportHtml' },
       { label: 'Texto (.txt)…', action: 'exportTxt' },
-      { label: 'Markdown (.md)…', action: 'exportMd' }
+      { label: 'Markdown (.md)…', action: 'exportMd' },
+      { group: 'Libro de la Biblioteca' },
+      { label: 'Word (.docx)…', action: 'exportLibroDocx' },
+      { label: 'OpenDocument (.odt)…', action: 'exportLibroOdt' }
     ]},
     { label: 'Imprimir', submenu: [
       { label: 'Canción…', action: 'print', key: 'Ctrl+P' },
@@ -609,6 +612,8 @@ const ACTIONS = {
   exportOdt: () => exportSongDoc('odt'),
   exportBookDocx: () => exportBookDoc('docx'),
   exportBookOdt: () => exportBookDoc('odt'),
+  exportLibroDocx: () => exportLibroDoc('docx'),
+  exportLibroOdt: () => exportLibroDoc('odt'),
   print: () => openPrintPreview('cancion'),
   example: loadExample,
 
