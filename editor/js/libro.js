@@ -712,9 +712,10 @@ function htmlSelectorCarpetasLibro(lista) {
   const grupos = gruposSelectorLibro(lista);
   if (!grupos.length) return '<p class="hint">No hay canciones con ese nombre.</p>';
   return `<div class="pv-libro-grupos">${grupos.map(g => `<details class="pv-libro-grupo">
-      <summary>${escapeHtml(g.nombre)} <small>${g.canciones.length}</small></summary>
+      <summary><input type="checkbox" data-libro-grupo="${escapeHtml(g.nombre)}" aria-label="Marcar ${escapeHtml(g.nombre)}">
+        <span>${escapeHtml(g.nombre)} <small>${g.canciones.length}</small></span></summary>
       <div class="pv-songs">${g.canciones.map(c => `<label data-titulo="${escapeHtml(c.title)}"><input type="checkbox" data-libro-canto="${escapeHtml(c.id)}"${libro.marcadas.has(c.id) ? ' checked' : ''}>
-        ${escapeHtml(c.title)}${g.tipo === 'otros' && c.rutaGrupo ? ` <small>${escapeHtml(c.rutaGrupo)}</small>` : ''}</label>`).join('')}</div>
+        <span>${escapeHtml(c.title)}${g.tipo === 'otros' && c.rutaGrupo ? `<small>${escapeHtml(c.rutaGrupo)}</small>` : ''}</span></label>`).join('')}</div>
     </details>`).join('')}</div>`;
 }
 
@@ -962,6 +963,7 @@ function libroSideHtml() {
           <button type="button" class="btn small" data-pv="libroNinguna">Ninguna</button>
         </div>
         <span class="hint">${escapeHtml(libro.avisoRepertorio || (libro.marcadas.size + ' canciones marcadas para este libro.'))}</span>
+        <span class="hint">La casilla de cada carpeta marca todas sus canciones. También se puede marcar Otros.</span>
       </div>`
     : '';
   return `<div class="pv-group"><b>Libro de la Biblioteca</b>

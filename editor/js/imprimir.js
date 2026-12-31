@@ -464,6 +464,9 @@ function buildPreview() {
   document.body.appendChild(root);
   pv.el = root;
 
+  root.addEventListener('click', e => {
+    if (e.target.closest?.('[data-libro-grupo]')) e.stopPropagation();
+  }, true);
   root.addEventListener('change', e => {
     const t = e.target;
     if (t.name === 'pvMode') { pv.mode = t.value; if (pv.mode === 'libro') abrirLibro(); else pvRefresh(true); return; }
@@ -472,7 +475,7 @@ function buildPreview() {
       pvRefresh();
       return;
     }
-    if (pv.mode === 'libro' && (t.dataset.libro || t.dataset.libroCanto || t.name === 'libroRepertorio')) {
+    if (pv.mode === 'libro' && (t.dataset.libro || t.dataset.libroCanto || t.dataset.libroGrupo || t.name === 'libroRepertorio')) {
       cambiarOpcionLibro(t);
       return;
     }
@@ -529,9 +532,23 @@ function aplicarTinta() {
 }
 if (document.body) aplicarTinta(); else document.addEventListener('DOMContentLoaded', aplicarTinta);
 
+function sincronizarCarpetasLibro() {
+  document.querySelectorAll('#pvSide .pv-libro-grupo').forEach(g => {
+    const boxes = [...g.querySelectorAll('input[data-libro-canto]')].filter(b => !b.closest('label')?.hidden);
+    const cab = g.querySelector('input[data-libro-grupo]');
+    if (!cab) return;
+    const n = boxes.filter(b => b.checked).length;
+    cab.checked = boxes.length > 0 && n === boxes.length;
+    cab.indeterminate = n > 0 && n < boxes.length;
+  });
+}
+
 function pvRefresh(rebuildSide = false, delay = 0) {
   clearTimeout(pv.timer);
-  if (rebuildSide) $('#pvSide').innerHTML = pvSideHtml();
+  if (rebuildSide) {
+    $('#pvSide').innerHTML = pvSideHtml();
+    sincronizarCarpetasLibro();
+  }
   const run = () => {
     if (pv.mode === 'libro' && !libro.listo && !libro.error) {
       $('#pvSheets').innerHTML = '<p class="pv-empty">Preparando el libro…</p>';
@@ -560,14 +577,39 @@ async function abrirLibro() {
 }
 
 let libroCambioN = 0;
+function avisoMarcasLibro() {
+  const n = libro.marcadas.size;
+  libro.avisoRepertorio = n
+    ? n + (n === 1 ? ' canción marcada' : ' canciones marcadas') + ' para este libro.'
+    : 'No hay canciones marcadas.';
+  const aviso = document.querySelector('#pvSide .pv-libro-repertorio .hint');
+  if (aviso) aviso.textContent = libro.avisoRepertorio;
+}
+
 async function cambiarOpcionLibro(t) {
   const n = ++libroCambioN;
   libroCambioOpciones();
+  if (t.dataset.libroGrupo) {
+    const grupo = t.closest('.pv-libro-grupo');
+    const ids = [...grupo.querySelectorAll('input[data-libro-canto]')]
+      .filter(b => !b.closest('label')?.hidden).map(b => b.dataset.libroCanto);
+    const marcar = new Set(ids);
+    marcar.forEach(id => t.checked ? libro.marcadas.add(id) : libro.marcadas.delete(id));
+    document.querySelectorAll('#pvSide [data-libro-canto]').forEach(box => {
+      if (marcar.has(box.dataset.libroCanto)) box.checked = t.checked;
+    });
+    sincronizarCarpetasLibro();
+    avisoMarcasLibro();
+    await actualizarLibroImpreso();
+    if (n === libroCambioN) pvRefresh(false);
+    return;
+  }
   if (t.dataset.libroCanto) {
     t.checked ? libro.marcadas.add(t.dataset.libroCanto) : libro.marcadas.delete(t.dataset.libroCanto);
     t.closest('.pv-libro-repertorio')?.querySelectorAll(`[data-libro-canto="${CSS.escape(t.dataset.libroCanto)}"]`)
       .forEach(box => { box.checked = t.checked; });
-    libro.avisoRepertorio = libro.marcadas.size + (libro.marcadas.size === 1 ? ' canción marcada' : ' canciones marcadas') + ' para este libro.';
+    sincronizarCarpetasLibro();
+    avisoMarcasLibro();
     await actualizarLibroImpreso();
     if (n === libroCambioN) pvRefresh(false);
     return;

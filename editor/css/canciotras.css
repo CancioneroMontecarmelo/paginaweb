@@ -761,11 +761,15 @@ body.pv-open { overflow: hidden; }
 .pv-libro-idx i { flex: 1; border-bottom: 1px dotted #bdc1c6; margin-bottom: .3em; }
 .pv-libro-idx em { font-style: normal; min-width: 1.8em; text-align: right; }
 .pv-libro-canciones { max-height: 220px; }
-.pv-libro-grupos { max-height: 320px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 6px; padding: 4px 8px; }
+.pv-libro-grupos { max-height: min(56vh, 560px); overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 6px; padding: 4px 8px; }
 .pv-libro-grupo { margin: 1px 0; }
-.pv-libro-grupo summary { cursor: pointer; font-weight: bold; font-size: 13px; padding: 3px 0; }
+.pv-libro-grupo summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: bold; font-size: 13px; padding: 3px 0; }
+.pv-libro-grupo summary input { flex: 0 0 auto; margin: 0; }
 .pv-libro-grupo summary small, .pv-libro-grupo label small { color: #5f6368; font-weight: normal; }
-.pv-libro-grupo .pv-songs { max-height: none; overflow: visible; border: none; padding: 0 0 6px 14px; }
+.pv-libro-grupo .pv-songs { max-height: 160px; overflow-y: auto; border: none; padding: 0 0 6px 22px; }
+.pv-libro-grupo .pv-songs label { align-items: flex-start; }
+.pv-libro-grupo .pv-songs label span { min-width: 0; line-height: 1.3; }
+.pv-libro-grupo .pv-songs label small { display: block; }
 .pv-libro-sug { display: flex; gap: 8px; align-items: baseline; font-size: 10pt; line-height: 1.35; padding: 0.3mm 0 0.3mm 2mm; }
 .pv-libro-sug b { min-width: 8.2em; font-weight: normal; color: #5f6368; }
 .pv-libro-sug span { flex: 1; }
