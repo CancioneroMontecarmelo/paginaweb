@@ -18,7 +18,7 @@ const PRINT_OPTS_KEY = 'canciotras.impresion';
 const PRINT_DEFAULTS = {
   papel: 'carta', orientacion: 'vertical', acordes: true, unaHoja: true, columnas: 'auto', letra: 12,
   comentarios: true, portada: true, titulo: '', subtitulo: '', hojas: 0, portadaTriptico: false, secciones: true,
-  tinta: 'color'
+  tinta: 'color', letraLibro: 11
 };
 
 function loadPrintOpts() {
@@ -76,11 +76,13 @@ function printBlocks(text, { chords, comments, headings }) {
 }
 
 function songItems(d, o, lyricsOnly) {
-  const title = escapeHtml(d.title.trim() || 'Sin título');
+  const nro = d.nro ? d.nro + '. ' : '';
+  const title = escapeHtml(nro + (d.title.trim() || 'Sin título'));
+  const cred = d.creditos ? `<div class="song-credits">${escapeHtml(d.creditos)}</div>` : '';
   const key = lyricsOnly ? null : detectKey(d.text);
   const head = lyricsOnly
-    ? `<div class="pv-song-title">${title}</div>`
-    : `<header class="song-header"><div class="song-title">${title}</div>` +
+    ? `<div class="pv-song-title">${title}</div>${cred}`
+    : `<header class="song-header"><div class="song-title">${title}</div>${cred}` +
       (key ? `<div class="song-meta">Tono: <strong>${escapeHtml(keyLabel(key))}</strong></div>` : '') + '</header>';
   const blocks = printBlocks(d.text, {
     chords: !lyricsOnly,
@@ -391,10 +393,13 @@ const paperSelect = o => `<select data-opt="papel">${Object.entries(PAPERS).map(
   `<option value="${k}"${o.papel === k ? ' selected' : ''}>${p.label} (${p.w} × ${p.h} mm)</option>`).join('')}</select>`;
 
 function pvSideHtml() {
-  const o = pv.opts, m = pv.mode, tri = m === 'triptico';
+  const o = pv.opts, m = pv.mode, tri = m === 'triptico', lib = m === 'libro';
   let h = `<h2>🖨️ Imprimir</h2>
-    <div class="pv-group"><b>Qué imprimir</b>${seg('pvMode', m, [['cancion', 'Canción'], ['cancionero', 'Cancionero'], ['triptico', 'Tríptico']])}</div>
-    <div class="pv-group"><b>Tinta</b>${seg('tinta', o.tinta, [['color', 'A color'], ['bn', 'Blanco y negro']])}
+    <div class="pv-group"><b>Qué imprimir</b>${seg('pvMode', m, [['cancion', 'Canción'], ['cancionero', 'Cancionero'], ['triptico', 'Tríptico'], ['libro', 'Libro']])}</div>`;
+  if (lib) {
+    h += libroSideHtml();
+  } else {
+  h += `<div class="pv-group"><b>Tinta</b>${seg('tinta', o.tinta, [['color', 'A color'], ['bn', 'Blanco y negro']])}
       <span class="hint">${o.tinta === 'bn' ? 'Todo en negro.' : 'Letra en negro y acordes en rojo.'}</span></div>`;
   if (!tri) {
     h += `<div class="pv-group pv-question"><b>¿Cada canción en una sola hoja?</b>
@@ -430,10 +435,14 @@ function pvSideHtml() {
         ${escapeHtml(d.title.trim() || 'Sin título')}</label>`).join('')}</div>
       <div class="pv-row"><button type="button" class="btn small" data-pv="all">Todas</button><button type="button" class="btn small" data-pv="none">Ninguna</button></div></div>`;
   }
-  h += `<div class="pv-tip">✋ <b>Clic</b> en una estrofa: pasa a la columna o página siguiente (otro clic lo deshace).
-      <b>Doble clic</b>: ir a editarla.${pv.breaks.size ? ` <button type="button" class="linkish" data-pv="clearBreaks">Quitar mis saltos (${pv.breaks.size})</button>` : ''}</div>
+  }
+  if (!lib) h += `<div class="pv-tip">✋ <b>Clic</b> en una estrofa: pasa a la columna o página siguiente (otro clic lo deshace).
+      <b>Doble clic</b>: ir a editarla.${pv.breaks.size ? ` <button type="button" class="linkish" data-pv="clearBreaks">Quitar mis saltos (${pv.breaks.size})</button>` : ''}</div>`;
+  else h += `<div class="pv-tip">El número de ejemplar se asigna al pulsar <b>Imprimir</b>. <b>No imprimir</b> deja armar otro libro sin numerar este.</div>`;
+  h += `
     <div class="pv-status" id="pvStatus"></div>
     <div class="pv-actions"><button type="button" class="btn" data-pv="close">Cerrar</button>
+      ${lib ? '<button type="button" class="btn" data-pv="noPrint">No imprimir</button>' : ''}
       <button type="button" class="btn primary" data-pv="print">🖨️ Imprimir</button></div>`;
   return h;
 }
@@ -455,10 +464,14 @@ function buildPreview() {
 
   root.addEventListener('change', e => {
     const t = e.target;
-    if (t.name === 'pvMode') { pv.mode = t.value; pvRefresh(true); return; }
+    if (t.name === 'pvMode') { pv.mode = t.value; if (pv.mode === 'libro') abrirLibro(); else pvRefresh(true); return; }
     if (t.dataset.song) {
       t.checked ? pv.selected.add(t.dataset.song) : pv.selected.delete(t.dataset.song);
       pvRefresh();
+      return;
+    }
+    if (pv.mode === 'libro' && (t.dataset.libro || t.dataset.libroCanto || t.name === 'libroRepertorio')) {
+      cambiarOpcionLibro(t);
       return;
     }
     const opt = t.dataset.opt || (t.type === 'radio' ? t.name : null);
@@ -474,6 +487,15 @@ function buildPreview() {
       $('#pvLetra').textContent = fmtPt(+t.value) + ' pt';
       setPrintOpt('letra', +t.value, false, 250);
     } else if (t.type === 'text' && t.dataset.opt) setPrintOpt(t.dataset.opt, t.value, false, 400);
+    else if (t.dataset.libro === 'impresor') { libro.impresor = t.value; pvRefresh(false, 200); }
+    else if (t.dataset.libro === 'resena') { libro.resena = t.value; pvRefresh(false, 400); }
+    else if (t.dataset.libro === 'filtro') {
+      libro.filtro = t.value;
+      const q = libroNorm(libro.filtro);
+      t.closest('.pv-libro-repertorio')?.querySelectorAll('.pv-libro-canciones label').forEach(lab => {
+        lab.hidden = !!(q && !libroNorm(lab.dataset.titulo || lab.textContent).includes(q));
+      });
+    }
   });
   root.addEventListener('click', e => {
     const b = e.target.closest('[data-pv]');
@@ -512,13 +534,65 @@ function pvRefresh(rebuildSide = false, delay = 0) {
   clearTimeout(pv.timer);
   if (rebuildSide) $('#pvSide').innerHTML = pvSideHtml();
   const run = () => {
-    const res = pv.mode === 'triptico' ? layoutTriptych() : layoutSongs();
+    if (pv.mode === 'libro' && !libro.listo && !libro.error) {
+      $('#pvSheets').innerHTML = '<p class="pv-empty">Preparando el libro…</p>';
+      $('#pvStatus').innerHTML = '<p>' + escapeHtml(libro.progreso || 'Preparando el libro…') + '</p>';
+      return;
+    }
+    const res = pv.mode === 'libro' ? layoutLibro() : pv.mode === 'triptico' ? layoutTriptych() : layoutSongs();
     pv.html = res.html;
     $('#pvSheets').innerHTML = res.html || '<p class="pv-empty">Nada que imprimir.</p>';
     $('#pvStatus').innerHTML = res.status;
     pvZoom();
   };
   if (delay) pv.timer = setTimeout(run, delay); else run();
+}
+
+async function abrirLibro() {
+  pv.mode = 'libro';
+  libro.ejemplar = null;
+  if (!pv.el) buildPreview();
+  $('#pvSide').innerHTML = pvSideHtml();
+  $('#pvSheets').innerHTML = '<p class="pv-empty">Leyendo la Biblioteca…</p>';
+  $('#pvStatus').innerHTML = '<p>Leyendo la Biblioteca…</p>';
+  await cargarLibro();
+  if (libro.listo && libro.sugerencias && !libro.anexo) await prepararAnexoLibro();
+  if (pv.mode === 'libro' && pv.el && !pv.el.hidden) pvRefresh(true);
+}
+
+let libroCambioN = 0;
+async function cambiarOpcionLibro(t) {
+  const n = ++libroCambioN;
+  libroCambioOpciones();
+  if (t.dataset.libroCanto) {
+    t.checked ? libro.marcadas.add(t.dataset.libroCanto) : libro.marcadas.delete(t.dataset.libroCanto);
+    libro.avisoRepertorio = libro.marcadas.size + (libro.marcadas.size === 1 ? ' canción marcada' : ' canciones marcadas') + ' para este libro.';
+    await actualizarLibroImpreso();
+    if (n === libroCambioN) pvRefresh(false);
+    return;
+  }
+  if (t.name === 'libroRepertorio') {
+    libro.repertorio = t.value;
+    if (libro.repertorio === 'habitual') marcarHabitualesLibro();
+  } else if (t.dataset.libro === 'comunidad') {
+    libro.comunidad = t.value;
+    if (libro.repertorio === 'habitual') marcarHabitualesLibro();
+  } else if (t.dataset.libro === 'sugerencias') {
+    libro.sugerencias = t.checked;
+  } else if (t.dataset.libro === 'anio') {
+    libro.anio = +t.value || anioSugeridoLibro();
+  }
+  $('#pvStatus').innerHTML = '<p>Actualizando el libro…</p>';
+  await actualizarLibroImpreso();
+  if (n === libroCambioN) pvRefresh(true);
+}
+
+function noImprimirLibro() {
+  libro.ejemplar = null;
+  libro.fecha = '';
+  pvRefresh(true);
+  $('#pvSide')?.scrollTo(0, 0);
+  if (typeof toast === 'function') toast('Puedes cambiar las opciones y armar otro libro');
 }
 
 function pvZoom() {
@@ -536,6 +610,20 @@ function pvCommand(cmd) {
   switch (cmd) {
     case 'close': return closePrintPreview();
     case 'print': return printFromPreview();
+    case 'noPrint': return noImprimirLibro();
+    case 'libroHabituales':
+      libroCambioOpciones(); marcarHabitualesLibro();
+      return actualizarLibroImpreso().then(() => pvRefresh(true));
+    case 'libroTodasMarcas':
+      libroCambioOpciones();
+      libro.marcadas = new Set((libro.todas || []).map(c => c.id));
+      libro.avisoRepertorio = libro.marcadas.size + ' canciones marcadas para este libro.';
+      return actualizarLibroImpreso().then(() => pvRefresh(true));
+    case 'libroNinguna':
+      libroCambioOpciones();
+      libro.marcadas = new Set();
+      libro.avisoRepertorio = 'No hay canciones marcadas.';
+      return actualizarLibroImpreso().then(() => pvRefresh(true));
     case 'all': docs.forEach(d => pv.selected.add(d.id)); return pvRefresh(true);
     case 'none': pv.selected.clear(); return pvRefresh(true);
     case 'clearBreaks': pv.breaks.clear(); return pvRefresh(true);
@@ -580,7 +668,8 @@ function openPrintPreview(mode = 'cancion') {
   pv.el.hidden = false;
   document.body.classList.add('pv-open');
   aplicarTinta();
-  pvRefresh(true);
+  if (mode === 'libro') abrirLibro();
+  else pvRefresh(true);
   $('#pvSide').querySelector('.btn.primary')?.focus();
 }
 
@@ -592,7 +681,20 @@ function closePrintPreview() {
   $('#pvSheets').innerHTML = '';
 }
 
-function printFromPreview() {
+async function printFromPreview() {
+  if (pv.mode === 'libro') {
+    if (!libro.canciones.length) { toast('Marca al menos una canción para imprimir el libro'); return; }
+    try {
+      await registrarEjemplarLibro();
+      const res = layoutLibro();
+      pv.html = res.html;
+      $('#pvSheets').innerHTML = res.html;
+      $('#pvStatus').innerHTML = res.status;
+    } catch (e) {
+      toast(e.message || 'No se pudo preparar el ejemplar');
+      return;
+    }
+  }
   if (!pv.html) { toast('No hay nada que imprimir'); return; }
   $('#printAll').innerHTML = pv.html;
   aplicarTinta();

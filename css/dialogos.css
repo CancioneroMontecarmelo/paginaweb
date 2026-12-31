@@ -175,6 +175,21 @@
   background: color-mix(in srgb, var(--dc-acento) 16%, transparent);
 }
 
+.cc-quitar { padding: 0 1.1rem 0.4rem; }
+.cc-quitar-btn {
+  width: 100%;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--dc-linea);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cc-quitar-btn:hover, .cc-quitar-btn:focus-visible {
+  background: color-mix(in srgb, var(--dc-acento) 12%, transparent);
+}
+
 .cc-nada {
   margin: 1.5rem 0;
   color: var(--dc-suave);

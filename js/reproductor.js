@@ -1837,7 +1837,8 @@ function pintarCola() {
     const sub = it.momento || subCancion(e);
     return `<li class="${[i === st.indice ? "sonando" : "", cambia ? "con-cambiar" : ""].join(" ").trim()}"><button type="button" class="rp-cola-item" data-cola-i="${i}">
       <span class="rp-cola-num">${i + 1}</span>${cara(e, "chica", it.momento)}<span class="rp-cola-txt"><b>${esc(e.titulo)}</b><small>${esc(sub)}</small></span>
-    </button>${cambia ? `<button type="button" class="rp-cola-cambiar" data-cola-cambiar="${i}" title="Cambiar por otra canción" aria-label="Cambiar «${esc(e.titulo)}» por otra">⇄</button>` : ""}</li>`;
+    </button>${cambia ? `<button type="button" class="rp-cola-cambiar" data-cola-cambiar="${i}" title="Cambiar por otra canción" aria-label="Cambiar «${esc(e.titulo)}» por otra">⇄</button>
+      <button type="button" class="rp-cola-cambiar rp-cola-quitar" data-cola-quitar="${i}" title="Quitar de ${c.tipo === "misa" ? "el cancionero" : "la lista"}" aria-label="Quitar «${esc(e.titulo)}»">✕</button>` : ""}</li>`;
   }).join("");
   centrarCola();
   pintarPieCola();
@@ -2016,8 +2017,10 @@ async function cambiarEnCola(i) {
   const misa = esMisa ? await misaDeServidor(c.misaId).catch(() => null) : null;
   const id = await elegirReemplazo({
     biblioteca: st.biblioteca, momento: it.momento || "", actual: it.cancionId,
-    fechaUso: misa?.fechaUso || lit.hoyIso(), tiempoLiturgico: misa?.tiempoLiturgico || "", celebracion: misa?.celebracion || ""
+    fechaUso: misa?.fechaUso || lit.hoyIso(), tiempoLiturgico: misa?.tiempoLiturgico || "", celebracion: misa?.celebracion || "",
+    quitar: true
   });
+  if (id && id.quitar) return quitarEnCola(i);
   if (!id || id === it.cancionId || st.cola !== c || c.items[i] !== it) return;
   const vieja = st.porId.get(it.cancionId)?.titulo || "la canción";
   let aviso;
@@ -2051,6 +2054,75 @@ async function cambiarEnCola(i) {
     guardarSonando();
   }
   avisar(aviso);
+}
+
+async function quitarDeMisa(c, it) {
+  const m = await misaDeServidor(c.misaId);
+  let mi = it.mi, ci = it.ci;
+  if (m.momentos[mi]?.canciones[ci]?.cancionId !== it.cancionId) {
+    mi = m.momentos.findIndex((x) => x.momento === it.momento && x.canciones.some((y) => y.cancionId === it.cancionId));
+    if (mi < 0) mi = m.momentos.findIndex((x) => x.canciones.some((y) => y.cancionId === it.cancionId));
+    if (mi < 0) throw new Error("esa canción ya no está en el cancionero");
+    ci = m.momentos[mi].canciones.findIndex((y) => y.cancionId === it.cancionId);
+  }
+  m.momentos[mi].canciones.splice(ci, 1);
+  const { drive, lecturas, ...misa } = m;
+  const r = await llamarApi("guardarMisa", { token: sesionActual()?.token || "", misa });
+  misasPublicas = null;
+  st.misas = null;
+  inicioViejo = true;
+  guardar("mc-reproducir", JSON.stringify({ ...r.misa, t: Date.now() }));
+}
+
+async function quitarEnCola(i) {
+  const c = st.cola, it = c?.items[i];
+  if (!it || !sePuedeCambiar(c)) return;
+  const titulo = st.porId.get(it.cancionId)?.titulo || "esta canción";
+  const donde = c.tipo === "misa" ? "el cancionero" : "la lista";
+  const deDonde = c.tipo === "misa" ? "del cancionero" : "de la lista";
+  if (c.items.length <= 1) return avisar("No se puede dejar " + donde + " sin ningún canto.");
+  if (!confirm(`¿Quitar «${titulo}» ${deDonde}?\n\nSigue en la Biblioteca.`)) return;
+  const esMisa = c.tipo === "misa" && !!c.misaId;
+  let aviso;
+  if (esMisa && puedeEditar(c.comunidad)) {
+    try {
+      avisar("Quitando del cancionero…");
+      await quitarDeMisa(c, it);
+      aviso = `Quitada de «${c.nombre}» para todos.`;
+    } catch (e) {
+      if (!confirm(`No se pudo guardar en el cancionero (${e.message}).\n\n¿Quitarla solo en este equipo?`)) return;
+      aviso = "Quitada solo en este equipo.";
+    }
+  } else if (esMisa) {
+    if (!confirm(`Tu cuenta no puede modificar «${c.nombre}».\n\n¿Quitar «${titulo}» solo en este equipo?`)) return;
+    aviso = "Quitada solo en este equipo: el cancionero sigue igual para los demás.";
+  } else {
+    const l = c.listaId && st.listas.find((x) => x.id === c.listaId);
+    const k = l ? l.items.findIndex((x, n) => x.cancionId === it.cancionId && (n === i || x.momento === it.momento)) : -1;
+    if (k >= 0) {
+      l.items.splice(k, 1);
+      guardarListas();
+      pintarListas();
+    }
+    aviso = k >= 0 ? `Quitada de «${l.nombre}».` : "Quitada de esta cola.";
+  }
+  if (st.cola !== c) return;
+  c.items.splice(i, 1);
+  if (!c.items.length) {
+    st.cola = null;
+    st.indice = -1;
+    $("#rp-sonando").hidden = true;
+    $("#rp-nada").hidden = false;
+    pintarCola();
+    return avisar(aviso);
+  }
+  const seguir = i < st.indice ? st.indice - 1 : Math.min(st.indice, c.items.length - 1);
+  const misma = i !== st.indice && seguir === st.indice;
+  if (misma) {
+    pintarCola();
+    guardarSonando();
+  } else reproducir(seguir, i === st.indice ? !motor().paused : !motor().paused);
+  avisar(aviso + " Sigue en la Biblioteca.");
 }
 
 function centrarCola() {
@@ -2119,6 +2191,13 @@ function pintarExtras(entrada) {
     b.title = "Reemplazarla por otra en " + (st.cola.tipo === "misa" ? "el cancionero" : "la lista");
     b.addEventListener("click", () => cambiarEnCola(st.indice));
     box.append(b);
+    const q = document.createElement("button");
+    q.type = "button";
+    q.className = "rp-btn";
+    q.textContent = "Quitar esta canción";
+    q.title = "Sacarla " + (st.cola.tipo === "misa" ? "del cancionero" : "de la lista") + ". Sigue en la Biblioteca.";
+    q.addEventListener("click", () => quitarEnCola(st.indice));
+    box.append(q);
   }
 }
 
@@ -3567,6 +3646,8 @@ function conectar() {
   $("#rp-cola-lista").addEventListener("click", (e) => {
     const x = e.target.closest("[data-cola-cambiar]");
     if (x) return cambiarEnCola(+x.dataset.colaCambiar);
+    const quitar = e.target.closest("[data-cola-quitar]");
+    if (quitar) return quitarEnCola(+quitar.dataset.colaQuitar);
     const b = e.target.closest("[data-cola-i]");
     if (!b) return;
     reproducir(+b.dataset.colaI);

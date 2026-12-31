@@ -27,6 +27,7 @@ function dialogo() {
       <button type="button" class="cc-cerrar" data-cerrar aria-label="Cerrar">✕</button>
     </div>
     <div class="cc-buscar"><input type="search" placeholder="Buscar por título, autor o letra…" aria-label="Buscar en la Biblioteca" autocomplete="off"></div>
+    <div class="cc-quitar" hidden><button type="button" class="cc-quitar-btn" data-quitar>Quitar esta canción de la lista</button></div>
     <div class="cc-cuerpo"></div>`;
   dlg.querySelector("[data-cerrar]").addEventListener("click", () => dlg.close());
   dlg.addEventListener("close", () => {
@@ -39,6 +40,11 @@ function dialogo() {
     if (!estado) return;
     estado.max = PASO;
     pintar();
+  });
+  dlg.querySelector("[data-quitar]").addEventListener("click", () => {
+    if (!estado?.puedeQuitar) return;
+    estado.elegida = { quitar: true };
+    dlg.close();
   });
   dlg.querySelector(".cc-cuerpo").addEventListener("click", (e) => {
     const b = e.target.closest("[data-elegir], [data-mas]");
@@ -85,16 +91,18 @@ function pintar() {
   cuerpo.innerHTML = html;
 }
 
-export function elegirReemplazo({ biblioteca = [], momento = "", actual = null, fechaUso = "", tiempoLiturgico = "", celebracion = "", lecturas = null, misas = [] } = {}) {
+export function elegirReemplazo({ biblioteca = [], momento = "", actual = null, fechaUso = "", tiempoLiturgico = "", celebracion = "", lecturas = null, misas = [], quitar = false } = {}) {
   const d = dialogo();
   // Otro pedido con el diálogo abierto: el anterior queda sin elegir y el diálogo sigue abierto
   estado?.resolver(null);
   const vieja = biblioteca.find((c) => c.id === actual);
   d.querySelector(".cc-titulo").textContent = (vieja ? `Cambiar «${vieja.titulo}»` : "Elegir canción") + (momento ? " · " + momento : "");
   d.querySelector("input").value = "";
+  const cajaQuitar = d.querySelector(".cc-quitar");
+  cajaQuitar.hidden = !quitar || !actual;
   return new Promise((resolver) => {
     estado = {
-      resolver, actual, momento, max: PASO, elegida: null,
+      resolver, actual, momento, max: PASO, elegida: null, puedeQuitar: !!quitar && !!actual,
       lista: candidatosMomento(biblioteca, momento, { fechaUso, tiempoLiturgico, celebracion, lecturas, misas })
     };
     pintar();

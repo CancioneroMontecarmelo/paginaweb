@@ -1,7 +1,7 @@
 // Biblioteca de canciones: tabla `canciones` (índice + texto del .md) y audios/partituras en R2.
 // La lista pública (GET biblioteca) se guarda ya armada en R2 (cache/biblioteca.json) y se rehace con cada
 // cambio: así cada lectura cuesta un solo acceso, aunque haya miles de canciones.
-import { ErrorApi, MAX_ARCHIVO_BYTES, ahora, slug, ordenTitulo, sello, parsear } from './util.js';
+import { ErrorApi, MAX_ARCHIVO_BYTES, ahora, slug, ordenTitulo, sello, parsear, texto } from './util.js';
 import { esComunidad, PARROQUIA_DEFECTO } from './parroquias.js';
 import { usuarioDeToken, conPrivilegios, puedeEditar, soloAdminGeneral, auditar } from './auth.js';
 import {
@@ -45,6 +45,38 @@ export async function regenerarBiblioteca(c) {
 export async function todasLasCanciones(c) {
   const { results } = await c.db.prepare('SELECT datos FROM canciones').all();
   return results.map((r) => parsear(r.datos)).filter(Boolean);
+}
+
+// GET ?accion=bibliotecaTextos: las letras de todas las canciones, para armar el libro impreso de una vez
+async function bibliotecaTextosGet(c) {
+  const { results } = await c.db.prepare('SELECT id, md FROM canciones ORDER BY orden, id').all();
+  return { ok: true, canciones: results.map((r) => ({ id: r.id, texto: r.md || '' })) };
+}
+
+// POST registrarImpresionLibro: un número correlativo por parroquia cada vez que se imprime el libro entero
+async function registrarImpresionLibro(c, d) {
+  let nombre = texto(d.nombre, 80);
+  let email = '';
+  if (d.token) {
+    try {
+      const u = await usuarioDeToken(c, d.token);
+      email = u.email || '';
+      if (!nombre) nombre = texto(u.nombre, 80);
+    } catch (_) { /* sin sesión: vale el nombre escrito */ }
+  }
+  if (!nombre) throw new ErrorApi('Escribe el nombre de quien imprime el libro');
+  const parroquia = c.slug || PARROQUIA_DEFECTO;
+  let n, cuando;
+  try {
+    const fila = await c.db.prepare('SELECT COALESCE(MAX(n), 0) AS n FROM impresiones_libro WHERE parroquia = ?').bind(parroquia).first();
+    n = (fila && fila.n ? fila.n : 0) + 1;
+    cuando = ahora();
+    await c.db.prepare('INSERT INTO impresiones_libro (parroquia, n, cuando, nombre, email) VALUES (?, ?, ?, ?, ?)')
+      .bind(parroquia, n, cuando, nombre, email).run();
+  } catch (e) {
+    throw new ErrorApi('Todavía no se puede numerar el ejemplar: falta aplicar la migración de impresiones del libro.');
+  }
+  return { n, cuando, nombre };
 }
 
 // GET ?accion=biblioteca (con ETag: si no cambió, el navegador usa la copia que ya tiene)
@@ -470,8 +502,9 @@ function herramientaDelDrive() {
 
 export const accionesBiblioteca = {
   subirCancion, vincularAudio, desvincularAudio, quitarPartitura, audiosAConvertir, leerAudioAConvertir, rehacerBiblioteca,
+  registrarImpresionLibro,
   vincularAudiosSueltos: herramientaDelDrive, indexarCarpetas: herramientaDelDrive, quitarAudiosDeYoutube: herramientaDelDrive,
   subirAudioBiblioteca: () => { throw new ErrorApi('Actualizá la página (o la aplicación de escritorio): los audios ahora se suben de otra forma.'); }
 };
 
-export const lecturasBiblioteca = { cancion: cancionGet, audio: audioGet };
+export const lecturasBiblioteca = { cancion: cancionGet, audio: audioGet, bibliotecaTextos: bibliotecaTextosGet };

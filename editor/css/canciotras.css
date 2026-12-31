@@ -682,7 +682,8 @@ body.pv-open { overflow: hidden; }
 .pv-seg span:hover { background: #f1f3f4; }
 .pv-seg input:checked + span { background: #1a73e8; color: white; }
 .pv-seg input:focus-visible + span { outline: 2px solid #174ea6; outline-offset: -2px; }
-.pv-side input[type=text], .pv-side select { padding: 6px 8px; border: 1px solid #dadce0; border-radius: 6px; font-size: 13px; width: 100%; }
+.pv-side input[type=text], .pv-side select, .pv-side textarea { padding: 6px 8px; border: 1px solid #dadce0; border-radius: 6px; font-size: 13px; width: 100%; box-sizing: border-box; font-family: inherit; }
+.pv-side textarea { resize: vertical; min-height: 6em; }
 .pv-side input[type=range] { width: 100%; accent-color: #1a73e8; }
 .pv-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .pv-songs { max-height: 190px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 6px; padding: 4px 8px; }
@@ -738,6 +739,33 @@ body.pv-open { overflow: hidden; }
 .pv-book-cover li { display: flex; gap: 6px; break-inside: avoid; counter-increment: idx; }
 .pv-book-cover li::before { content: counter(idx) '.'; color: #80868b; min-width: 2em; }
 .pv-book-cover li i { flex: 1; border-bottom: 1px dotted #bdc1c6; margin-bottom: .45em; }
+.pv-libro-caja { position: absolute; overflow: hidden; }
+.pv-libro-portada { text-align: center; padding-top: 38mm; font-family: Arial, sans-serif; }
+.pv-libro-portada h1 { font-size: 28pt; margin: 8mm 0 4mm; line-height: 1.15; }
+.pv-libro-kicker { font-size: 12pt; letter-spacing: .08em; text-transform: uppercase; color: #5f6368; }
+.pv-libro-sub { font-size: 13pt; margin-bottom: 16mm; }
+.pv-libro-ej { font-size: 14pt; font-weight: bold; margin-top: 10mm; }
+.pv-libro-aviso { color: #d93025; }
+.pv-libro-prosa { font-family: Arial, sans-serif; font-size: 12pt; line-height: 1.45; }
+.pv-libro-prosa h2 { font-size: 20pt; margin: 0 0 6mm; }
+.pv-libro-prosa h3 { font-size: 13pt; margin: 5mm 0 2mm; }
+.pv-libro-prosa p { margin: 0 0 3.5mm; }
+.pv-libro .song-title, .pv-libro .pv-song-title { font-size: 1.38em; }
+.pv-libro .song-credits { font-size: .82em; font-style: italic; margin: .15em 0 .35em; }
+.pv-libro-sec { font-size: 16pt; margin: 0 0 3mm; }
+.pv-libro-tmp { font-size: 12pt; margin: 2mm 0 2mm; font-weight: bold; }
+.pv-libro-idx { display: flex; gap: 6px; align-items: baseline; font-size: 10pt; line-height: 1.35; padding: 0.4mm 0; }
+.pv-libro-idx b { min-width: 2.2em; color: #5f6368; font-weight: normal; }
+.pv-libro-idx span { flex: 0 1 auto; }
+.pv-libro-idx small { color: #5f6368; font-size: 8.5pt; }
+.pv-libro-idx i { flex: 1; border-bottom: 1px dotted #bdc1c6; margin-bottom: .3em; }
+.pv-libro-idx em { font-style: normal; min-width: 1.8em; text-align: right; }
+.pv-libro-canciones { max-height: 220px; }
+.pv-libro-sug { display: flex; gap: 8px; align-items: baseline; font-size: 10pt; line-height: 1.35; padding: 0.3mm 0 0.3mm 2mm; }
+.pv-libro-sug b { min-width: 8.2em; font-weight: normal; color: #5f6368; }
+.pv-libro-sug span { flex: 1; }
+.pv-libro-sug-vacio span { font-style: italic; color: #80868b; }
+.pv-libro-repertorio { display: flex; flex-direction: column; gap: 6px; }
 /* Solo letra (público y asamblea): la línea larga baja con sangría, sin cortar palabras */
 .pv-lyrics { font-family: Arial, sans-serif; line-height: 1.3; }
 .pv-lyrics .line { white-space: pre-wrap; min-height: 0; padding-left: 1em; text-indent: -1em; }

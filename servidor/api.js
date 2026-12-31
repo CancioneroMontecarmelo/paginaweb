@@ -49,7 +49,7 @@ const LECTURAS = {
 };
 
 // Lecturas que no dependen de la parroquia (la Biblioteca, el calendario, En vivo por código)
-const GET_COMUNES = new Set(['biblioteca', 'ver', 'lecturas', 'calendario', 'vivo', 'parroquias', 'cancion', 'audio', 'slugDisponible',
+const GET_COMUNES = new Set(['biblioteca', 'bibliotecaTextos', 'ver', 'lecturas', 'calendario', 'vivo', 'parroquias', 'cancion', 'audio', 'slugDisponible',
   ...GET_COMUNES_EXPERIENCIA]);
 
 const SUBIDAS = {

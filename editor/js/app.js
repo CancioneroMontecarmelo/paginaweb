@@ -468,7 +468,8 @@ const MENUS = [
     { label: 'Imprimir', submenu: [
       { label: 'Canción…', action: 'print', key: 'Ctrl+P' },
       { label: 'Cancionero…', action: 'printBook' },
-      { label: 'Tríptico para la asamblea (solo letra)…', action: 'printTriptych' }
+      { label: 'Tríptico para la asamblea (solo letra)…', action: 'printTriptych' },
+      { label: 'Libro de la Biblioteca…', action: 'printLibro' }
     ]},
     { sep: true },
     { label: 'Importar en esta canción…', action: 'import' },
@@ -597,6 +598,7 @@ const ACTIONS = {
   relinkAudios: activateFolderAudios,
   printBook: () => openPrintPreview('cancionero'),
   printTriptych: () => openPrintPreview('triptico'),
+  printLibro: () => openPrintPreview('libro'),
   exportMd: exportMarkdown,
   exportTxt: exportText,
   exportHtml: exportSongHtml,

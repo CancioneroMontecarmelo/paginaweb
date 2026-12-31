@@ -66,6 +66,8 @@ viven en una base **D1** y los archivos (audios, partituras, cancioneros publica
 - **Inicio del reproductor**: «Lo más cantado en Chile», «Este domingo en otras parroquias» (las cercanas
   primero), «Cerca de ti» y «Gracias a quienes colaboran» (de la auditoría; el nombre solo si la persona marca
   «Mostrar mi nombre como colaborador» en Identificarse).
+- **Libro de la Biblioteca**: en el editor, **Archivo → Imprimir → Libro de la Biblioteca…**. Se elige la parroquia o una comunidad, la Biblioteca completa o el repertorio habitual (las canciones de los cancioneros anteriores, que se pueden desmarcar o sumar), y si se incluyen las sugerencias de cada domingo y fiesta del año, mes por mes, solo con las canciones de ese libro. El libro lleva portada, reseña, índice alfabético, cantos a doble columna por momento de la misa y tiempo litúrgico, índice final, el anexo de sugerencias y agradecimientos. **No imprimir** deja cambiar las opciones sin numerar el ejemplar. **Imprimir** asigna el número, con la fecha y quien lo imprimió, y se imprime a doble faz (o se guarda como PDF).
+- **Quitar un canto en Reproduciendo**: en la cola, ✕ saca la canción de la lista o del cancionero de misa, con confirmación. Sigue en la Biblioteca.
 - **Letra que avanza sola**: en el editor, **Herramientas → Marcar los tiempos de la letra…** (se toca
   «Marcar» o la barra espaciadora al empezar cada línea mientras suena el audio). Los tiempos van en la
   cabecera del .md (`sincro: {"<id del audio o URL>": [segundos por línea de letra]}`); en el reproductor la
