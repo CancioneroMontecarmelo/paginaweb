@@ -471,6 +471,7 @@ a.rp-tj-titulo { text-decoration: none; }
 .rp-titulo { font-size: 32px; font-weight: 700; line-height: 1.2; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .rp-donde { margin: 0 0 14px; color: var(--rp-suave); font-size: 14px; }
 .rp-ajustes { display: flex; flex-wrap: wrap; gap: 8px; }
+#rp-guardar-misa { font-weight: 600; }
 .rp-tono { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: -6px 0 12px; }
 .rp-tono[hidden] { display: none; }
 .rp-tono-rotulo { color: var(--rp-suave); font-size: 14px; }

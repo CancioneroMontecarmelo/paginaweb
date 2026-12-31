@@ -689,8 +689,8 @@ de reproducción abajo con la carátula. El acento del tema **Noche** es el colo
 - **Reproduciendo**: el momento, la letra con acordes (o **Solo letra**), **A− / A+**, los créditos, las
   posturas al tocar un acorde, **Partitura** y **Aprender las voces**. Si la canción tiene varios audios,
   un selector de voz. **+ Lista** agrega la canción que suena a una lista. En un cancionero de misa,
-  celebración o misa sugerida de Inicio, **Guardar cambios** deja el tono, los cantos y el orden en ese
-  cancionero; Inicio lo vuelve a abrir como se editó. Abajo, una barra mínima: aleatorio, anterior, reproducir/pausa, siguiente, repetir,
+  celebración o misa sugerida de Inicio, **Guardar celebración** deja el tono, los cantos y el orden en ese
+  cancionero; Inicio lo vuelve a abrir como se editó. Si ya está guardada, el botón dice **Celebración guardada**. Abajo, una barra mínima: aleatorio, anterior, reproducir/pausa, siguiente, repetir,
   **+** (agregar a una lista) y avance.
 - Al refrescar o volver a abrir, abre en Inicio con la misma cola y canción lista en la barra de abajo, en
   pausa y en el mismo segundo (`localStorage` `mc-rp-sonando`, por 7 días; con aviso «Seguís en «…»: tocá ▶
@@ -775,7 +775,7 @@ Bajo el título de la canción que suena: **Tono − NOMBRE +** (en latino, con 
 tono la letra y los acordes sin cortar el audio ni perder la línea que se está leyendo (también en Escenario,
 las partituras y el TV conectado, con la orden `tono`). **Tono original** vuelve al tono con que llegó la
 canción (`item.tonoBase`). En Mis listas el cambio queda en este equipo. En un cancionero de misa,
-celebración o misa sugerida de Inicio, **Guardar cambios** lo deja en el cancionero para que Inicio lo
+celebración o misa sugerida de Inicio, **Guardar celebración** lo deja en el cancionero para que Inicio lo
 abra con ese tono. Sin acordes detectados no aparece.
 
 ### Cambiar una canción en un cancionero ya hecho (emergencias)

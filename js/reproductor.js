@@ -8,14 +8,14 @@
  *    momentos y crear uno nuevo (js/momento-nuevo.js). El cancionero que suena se abre en el editor con el botón
  *    «Editor» del menú («Modificar en editor»), y sus canciones se cambian con ⇄ (js/cambiar-cancion.js). Si no es
  *    una misa que la cuenta puede editar, el botón dice «Editar esta canción» y abre la que suena en su tono.
- *    «Guardar cambios» deja en el cancionero el tono, los cantos y el orden de esta celebración, también
+ *    «Guardar celebración» deja en el cancionero el tono, los cantos y el orden de esta celebración, también
  *    si es una misa sugerida de Inicio que todavía no estaba guardada, y Inicio la vuelve a abrir como se editó.
  *  - Canciones: buscador de la Biblioteca y «Solo con audio». Tocar una canción la hace sonar (la cola es
  *    lo que se ve en la lista); «+» la agrega a una lista.
  *  - Listas: «Mis listas» en este equipo (localStorage mc-listas: crear, renombrar, ordenar, quitar, borrar)
  *    que se comparten con un enlace #l=… (WhatsApp o Copiar), y los cancioneros de misa (#misa=<id>) con
  *    sus momentos y tonos.
- *  - Reproduciendo: la letra con acordes en el tono del cancionero (Tono − / +; «Guardar cambios» lo deja
+ *  - Reproduciendo: la letra con acordes en el tono del cancionero (Tono − / +; «Guardar celebración» lo deja
  *    en la celebración), créditos,
  *    posturas al tocar un acorde,
  *    partituras y «Aprender las voces». Un solo <audio>, que recibe los audios de la Biblioteca directo de
@@ -1056,11 +1056,12 @@ function pintarGuardarMisa() {
   b.hidden = !misa;
   if (!misa) return;
   const sucio = hayCambiosMisa();
-  b.disabled = !sucio;
+  b.disabled = false;
   b.classList.toggle("rp-btn-fuerte", sucio);
+  b.textContent = sucio ? "Guardar celebración" : "Celebración guardada";
   b.title = sucio
-    ? "Guardar los cambios de esta celebración. Quedan en Inicio como la editaste."
-    : "No hay cambios nuevos en esta celebración";
+    ? "Guardar la celebración modificada. Queda en Inicio como la editaste."
+    : "Esta celebración ya está guardada. En Inicio aparece como la editaste.";
 }
 
 // Arma los momentos con la cola que está sonando, y conserva cejilla, velocidad y marca de sugerida
@@ -1094,8 +1095,8 @@ function momentosDesdeCola(c, previa) {
 async function guardarCambiosMisa() {
   const c = st.cola;
   if (!esCelebracionSonando()) return;
-  if (!hayCambiosMisa()) return avisar("No hay cambios para guardar.");
-  if (!sesionActual()?.token) return avisar("Identificate para guardar los cambios de esta celebración.");
+  if (!hayCambiosMisa()) return avisar("Esta celebración ya está guardada. En Inicio aparece como la editaste.");
+  if (!sesionActual()?.token) return avisar("Identificate para guardar esta celebración.");
   const comunidad = comunidadParaGuardar(c);
   if (!comunidad) return avisar("Elegí la comunidad para guardar esta celebración.");
   if (!puedeEditar(comunidad)) return avisar("Tu cuenta no puede guardar cambios en «" + c.nombre + "».");
@@ -1137,7 +1138,6 @@ async function guardarCambiosMisa() {
   } catch (e) {
     avisar(e.message);
   } finally {
-    boton.textContent = "Guardar cambios";
     pintarGuardarMisa();
   }
 }
@@ -1895,7 +1895,7 @@ function pasoKaraoke() {
 }
 
 // ============ TONO DE LA CANCIÓN QUE SUENA ============
-// En una lista propia queda en este equipo. En un cancionero de misa, «Guardar cambios» lo deja en la celebración.
+// En una lista propia queda en este equipo. En un cancionero de misa, «Guardar celebración» lo deja en la celebración.
 // item.tonoBase guarda el tono con que llegó para volver con «Tono original».
 const nombreTono = (idx, menor) => spell(idx, keyPrefersFlats(idx, menor), true) + (menor ? "m" : "");
 
