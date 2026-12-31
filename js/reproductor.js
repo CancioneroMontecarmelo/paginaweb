@@ -8,12 +8,15 @@
  *    momentos y crear uno nuevo (js/momento-nuevo.js). El cancionero que suena se abre en el editor con el botón
  *    «Editor» del menú («Modificar en editor»), y sus canciones se cambian con ⇄ (js/cambiar-cancion.js). Si no es
  *    una misa que la cuenta puede editar, el botón dice «Editar esta canción» y abre la que suena en su tono.
+ *    «Guardar cambios» deja en el cancionero el tono, los cantos y el orden de esta celebración, también
+ *    si es una misa sugerida de Inicio que todavía no estaba guardada, y Inicio la vuelve a abrir como se editó.
  *  - Canciones: buscador de la Biblioteca y «Solo con audio». Tocar una canción la hace sonar (la cola es
  *    lo que se ve en la lista); «+» la agrega a una lista.
  *  - Listas: «Mis listas» en este equipo (localStorage mc-listas: crear, renombrar, ordenar, quitar, borrar)
  *    que se comparten con un enlace #l=… (WhatsApp o Copiar), y los cancioneros de misa (#misa=<id>) con
  *    sus momentos y tonos.
- *  - Reproduciendo: la letra con acordes en el tono del cancionero (Tono − / + lo cambia en este equipo), créditos,
+ *  - Reproduciendo: la letra con acordes en el tono del cancionero (Tono − / +; «Guardar cambios» lo deja
+ *    en la celebración), créditos,
  *    posturas al tocar un acorde,
  *    partituras y «Aprender las voces». Un solo <audio>, que recibe los audios de la Biblioteca directo de
  *    /api/audio/<id> (empiezan a sonar mientras se bajan). Precarga la letra de la siguiente, Media Session
@@ -457,11 +460,11 @@ async function pintarInicio() {
 
   st.estantes = [];
   // pares: [canción, momento, motivo corto]; tipo "misa" = secuencia litúrgica (nunca aleatorio)
-  const deCanciones = (titulo, sobre, pares, tipo = "biblioteca") => {
+  const deCanciones = (titulo, sobre, pares, tipo = "biblioteca", extra) => {
     pares = pares.filter(([c]) => conAudioBib(c)).slice(0, 24);
     if (!pares.length) return "";
     const k = st.estantes.push({
-      nombre: titulo, tipo,
+      nombre: titulo, tipo, ...(extra || {}),
       items: pares.map(([c, momento]) => ({ cancionId: c.id, desplazamiento: 0, ...(momento ? { momento } : {}) }))
     }) - 1;
     return estante(titulo, sobre, pares.map(([c, momento, motivo], i) =>
@@ -493,6 +496,7 @@ async function pintarInicio() {
     return tarjeta(caraMisa(m, "grande"), `data-misa="${esc(m.id)}"`, m.nombre || "Cancionero de misa",
       [nombreComunidad(m.comunidad), fechaCorta(m.fechaUso), n + (n === 1 ? " canción" : " canciones")].filter(Boolean).join(" · "));
   };
+  const misasDelDomingo = (fecha) => misas.filter((m) => (m.fechaUso || "") === fecha && !ceremonia(m));
 
   let html = "";
   let otrosDomingos = [];
@@ -503,13 +507,18 @@ async function pintarInicio() {
     const cadena = lit.sugerirDomingos(domingos, { biblioteca: lista, misas }).filter((x) => x.fecha >= domingo);
     const prox = cadena.find((x) => x.fecha === domingo) || cadena[0];
     if (prox) {
-      idsProximoDomingo = lit.idsDeMisa(prox.misa);
+      const guardadasProx = misasDelDomingo(prox.fecha);
+      idsProximoDomingo = guardadasProx.length
+        ? new Set(guardadasProx.flatMap((m) => [...lit.idsDeMisa(m)]))
+        : lit.idsDeMisa(prox.misa);
       const ev = lit.evangelioDe(prox.lecturas);
       const nombre = prox.lecturas?.titulo ? lit.tituloLiturgico(prox.lecturas.titulo) : lit.nombreDelDia(prox.fecha);
       const salmoFalta = notaSalmoFalta(prox.motivos);
       const sobre = [nombre, ev ? "Evangelio según " + ev.cita : "Según el tiempo litúrgico", salmoFalta].filter(Boolean).join(" · ");
-      html += deCanciones("Misa del próximo domingo", sobre, prox.misa.momentos.flatMap((m) =>
-        m.canciones.map((c) => [st.porId.get(c.cancionId), m.momento, prox.motivos.get(m.momento)?.corto])).filter(([c]) => c), "misa");
+      html += guardadasProx.length
+        ? estante("Misa del próximo domingo", sobre, guardadasProx.slice(0, 12).map(tarjetaMisa))
+        : deCanciones("Misa del próximo domingo", sobre, prox.misa.momentos.flatMap((m) =>
+          m.canciones.map((c) => [st.porId.get(c.cancionId), m.momento, prox.motivos.get(m.momento)?.corto])).filter(([c]) => c), "misa", { fechaUso: prox.fecha });
       otrosDomingos = cadena.filter((x) => x.fecha !== prox.fecha);
     }
   } catch (_) { /* sin sugerencias */ }
@@ -541,7 +550,7 @@ async function pintarInicio() {
       const salmoFaltaHoy = notaSalmoFalta(motivosHoy);
       const paresHoy = misaHoy.momentos.flatMap((m) =>
         m.canciones.map((c) => [st.porId.get(c.cancionId), m.momento, motivosHoy.get(m.momento)?.corto])).filter(([c]) => c);
-      html += deCanciones("Misa del día", [sobreDia, salmoFaltaHoy].filter(Boolean).join(" · "), paresHoy, "misa");
+      html += deCanciones("Misa del día", [sobreDia, salmoFaltaHoy].filter(Boolean).join(" · "), paresHoy, "misa", { fechaUso: hoy });
     } catch (_) {
       html += estante("Misa del día", sobreDia, []);
     }
@@ -556,8 +565,12 @@ async function pintarInicio() {
     const salmo2 = notaSalmoFalta(d.motivos);
     const sobre2 = [nom2, ev2 ? "Evangelio según " + ev2.cita : "Según el tiempo litúrgico", salmo2].filter(Boolean).join(" · ");
     const dia = new Date(d.fecha + "T12:00:00").toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
-    html += deCanciones(dia.charAt(0).toUpperCase() + dia.slice(1), sobre2, d.misa.momentos.flatMap((m) =>
-      m.canciones.map((c) => [st.porId.get(c.cancionId), m.momento, d.motivos.get(m.momento)?.corto])).filter(([c]) => c), "misa");
+    const tituloDia = dia.charAt(0).toUpperCase() + dia.slice(1);
+    const guardadasDia = misasDelDomingo(d.fecha);
+    html += guardadasDia.length
+      ? estante(tituloDia, sobre2, guardadasDia.slice(0, 12).map(tarjetaMisa))
+      : deCanciones(tituloDia, sobre2, d.misa.momentos.flatMap((m) =>
+        m.canciones.map((c) => [st.porId.get(c.cancionId), m.momento, d.motivos.get(m.momento)?.corto])).filter(([c]) => c), "misa", { fechaUso: d.fecha });
   }
 
   html += estante("Celebraciones", "Lo que se cantará en cada una", [...proximas, ...pasadas.filter((m) => (m.fechaUso || "") >= desde)]
@@ -735,7 +748,7 @@ function accionInicio(e) {
     fila.scrollBy({ left: +d.desplazar * fila.clientWidth * 0.9, behavior: "smooth" });
   } else if (d.estante) {
     const s = st.estantes[+d.estante];
-    colaPropia({ nombre: s.nombre, tipo: s.tipo || "biblioteca", items: s.items.map((x) => ({ ...x })) });
+    colaPropia({ nombre: s.nombre, tipo: s.tipo || "biblioteca", ...(s.fechaUso ? { fechaUso: s.fechaUso } : {}), items: s.items.map((x) => ({ ...x })) });
     if (s.tipo === "misa" && modos.aleatorio) avisar("En misa se reproduce en orden.");
     reproducir(+d.i);
     mostrarVista("sonando");
@@ -956,12 +969,177 @@ function pintarMisas() {
 
 function colaDeMisa(m) {
   return {
-    nombre: m.nombre || "Cancionero de misa", tipo: "misa", misaId: m.id, comunidad: m.comunidad || "",
+    nombre: m.nombre || "Cancionero de misa", tipo: "misa", misaId: m.id, comunidad: m.comunidad || "", fechaUso: m.fechaUso || "",
     items: m.momentos.flatMap((x, mi) => x.canciones.map((c, ci) => ({
       cancionId: c.cancionId, desplazamiento: c.desplazamiento || 0, momento: x.momento, capo: c.capo || 0, velocidad: c.velocidad || 1,
       ...(c.scroll ? { scroll: c.scroll } : {}), mi, ci
     })))
   };
+}
+
+// Firma de lo que se canta: si la cola ya no coincide, hay cambios sin guardar en la celebración
+let misaFirma = "";
+const firmaItems = (items) => (items || []).map((it) =>
+  [it.momento || "", it.cancionId, it.desplazamiento || 0, it.capo || 0, it.velocidad || 1, it.scroll || 0].join("\t")).join("\n");
+const firmaMisa = (m) => firmaItems(colaDeMisa(m).items);
+const esCelebracionSonando = () => st.cola?.tipo === "misa" && !!(st.cola.items || []).length;
+const esMisaSonando = () => esCelebracionSonando() && !!st.cola.misaId;
+const hayCambiosMisa = () => esCelebracionSonando() && (!st.cola.misaId || (!!misaFirma && firmaItems(st.cola.items) !== misaFirma));
+
+const MESES_COLA = {
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6,
+  julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12
+};
+
+// Fecha de una misa sugerida: la que trae la cola, o el día escrito en el nombre («Domingo 10 de enero»)
+function fechaDeCola(c) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(c?.fechaUso || "")) return c.fechaUso;
+  const t = String(c?.nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const m = t.match(/(\d{1,2})\s+de\s+([a-z]+)/);
+  if (!m) return "";
+  const mes = MESES_COLA[m[2]], dia = Number(m[1]);
+  if (!mes || dia < 1 || dia > 31) return "";
+  const hoy = lit.hoyIso();
+  let y = Number(hoy.slice(0, 4));
+  const iso = `${y}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+  if (iso < hoy) y += 1;
+  return `${y}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+
+function comunidadParaGuardar(c) {
+  if (c?.comunidad && COMUNIDADES.some((x) => x.slug === c.comunidad)) return c.comunidad;
+  return comunidadPorDefecto()?.slug || "";
+}
+
+async function misaGuardadaDeCola(c) {
+  if (!c || c.tipo !== "misa") return null;
+  const lista = ((await leer({ accion: "misas" })).misas || []).filter((m) => cuantas(m));
+  if (c.misaId) return lista.find((x) => x.id === c.misaId) || null;
+  const fecha = fechaDeCola(c);
+  const comunidad = comunidadParaGuardar(c);
+  const mismas = lista.filter((m) => lit.celebracionPorId(m.celebracion)?.grupo !== "sacramento"
+    && ((fecha && m.fechaUso === fecha) || (!fecha && m.nombre === c.nombre)));
+  return mismas.find((m) => comunidad && m.comunidad === comunidad) || mismas[0] || null;
+}
+
+function marcarMisaGuardada(m) {
+  misaFirma = m ? firmaMisa(m) : "";
+  pintarGuardarMisa();
+}
+
+async function recordarMisaGuardada(c) {
+  if (!c || c.tipo !== "misa") {
+    misaFirma = "";
+    return pintarGuardarMisa();
+  }
+  try {
+    const copia = JSON.parse(localStorage.getItem("mc-reproducir") || "null");
+    let m = c.misaId && copia?.id === c.misaId ? copia : null;
+    if (!m) m = await misaGuardadaDeCola(c);
+    if (m) {
+      c.misaId = m.id;
+      c.comunidad = m.comunidad || c.comunidad || "";
+      if (m.fechaUso) c.fechaUso = m.fechaUso;
+      misaFirma = firmaMisa(m);
+      guardarSonando();
+    } else misaFirma = "";
+  } catch (_) {
+    misaFirma = c.misaId ? firmaItems(c.items) : "";
+  }
+  pintarGuardarMisa();
+}
+
+function pintarGuardarMisa() {
+  const b = $("#rp-guardar-misa");
+  if (!b) return;
+  const misa = esCelebracionSonando() && !tv;
+  b.hidden = !misa;
+  if (!misa) return;
+  const sucio = hayCambiosMisa();
+  b.disabled = !sucio;
+  b.classList.toggle("rp-btn-fuerte", sucio);
+  b.title = sucio
+    ? "Guardar los cambios de esta celebración. Quedan en Inicio como la editaste."
+    : "No hay cambios nuevos en esta celebración";
+}
+
+// Arma los momentos con la cola que está sonando, y conserva cejilla, velocidad y marca de sugerida
+function momentosDesdeCola(c, previa) {
+  const previas = (previa?.momentos || []).flatMap((m) => m.canciones.map((x) => ({ momento: m.momento, ...x })));
+  const usadas = new Set();
+  const momentos = [];
+  for (const it of c.items) {
+    const nombre = it.momento || "Momento";
+    let m = momentos[momentos.length - 1];
+    if (!m || m.momento !== nombre) {
+      m = { momento: nombre, canciones: [] };
+      momentos.push(m);
+    }
+    const k = previas.findIndex((x, i) => !usadas.has(i) && x.cancionId === it.cancionId && x.momento === nombre);
+    if (k >= 0) usadas.add(k);
+    const ant = k >= 0 ? previas[k] : null;
+    const song = { cancionId: it.cancionId, desplazamiento: semitonos(it.desplazamiento || 0) };
+    if (ant?.sugerida) song.sugerida = true;
+    const capo = it.capo || ant?.capo || 0;
+    if (capo) song.capo = capo;
+    const velocidad = it.velocidad || ant?.velocidad || 1;
+    if (velocidad && velocidad !== 1) song.velocidad = velocidad;
+    const scroll = it.scroll || ant?.scroll || 0;
+    if (scroll) song.scroll = scroll;
+    m.canciones.push(song);
+  }
+  return momentos;
+}
+
+async function guardarCambiosMisa() {
+  const c = st.cola;
+  if (!esCelebracionSonando()) return;
+  if (!hayCambiosMisa()) return avisar("No hay cambios para guardar.");
+  if (!sesionActual()?.token) return avisar("Identificate para guardar los cambios de esta celebración.");
+  const comunidad = comunidadParaGuardar(c);
+  if (!comunidad) return avisar("Elegí la comunidad para guardar esta celebración.");
+  if (!puedeEditar(comunidad)) return avisar("Tu cuenta no puede guardar cambios en «" + c.nombre + "».");
+  const boton = $("#rp-guardar-misa");
+  boton.disabled = true;
+  boton.textContent = "Guardando…";
+  try {
+    let m = c.misaId ? await misaDeServidor(c.misaId).catch(() => null) : null;
+    if (!m) m = await misaGuardadaDeCola(c);
+    const fechaUso = (m && m.fechaUso) || fechaDeCola(c);
+    const { drive, lecturas, ...misa } = m || {
+      nombre: c.nombre || "Cancionero de misa", comunidad, fechaUso,
+      tiempoLiturgico: lit.tiempoPorFecha(fechaUso) || "", celebracion: "", intencion: ""
+    };
+    if (!m) {
+      misa.nombre = c.nombre || "Cancionero de misa";
+      misa.comunidad = comunidad;
+      misa.fechaUso = fechaUso;
+      misa.tiempoLiturgico = lit.tiempoPorFecha(fechaUso) || "";
+    }
+    misa.momentos = momentosDesdeCola(c, m);
+    if (!misa.momentos.some((x) => x.canciones.length)) throw new Error("La celebración no puede quedar sin cantos.");
+    const r = await llamarApi("guardarMisa", { token: sesionActual().token, misa });
+    misasPublicas = null;
+    st.misas = null;
+    inicioViejo = true;
+    guardar("mc-reproducir", JSON.stringify({ ...r.misa, t: Date.now() }));
+    const actual = c.items[st.indice];
+    st.cola = colaDeMisa(r.misa);
+    st.cola.items.forEach((it) => { it.tonoBase = it.desplazamiento || 0; });
+    const i = actual ? st.cola.items.findIndex((it) => it.cancionId === actual.cancionId && (it.momento || "") === (actual.momento || "")) : -1;
+    if (i >= 0) st.indice = i;
+    marcarMisaGuardada(r.misa);
+    guardarSonando();
+    pintarCola();
+    pintarTono(st.cola.items[st.indice]);
+    pintarBotonEditor();
+    avisar(`Se guardó «${r.misa.nombre}». En Inicio ya aparece como la editaste.`);
+  } catch (e) {
+    avisar(e.message);
+  } finally {
+    boton.textContent = "Guardar cambios";
+    pintarGuardarMisa();
+  }
 }
 
 async function abrirMisa(id, tocar = true) {
@@ -979,6 +1157,7 @@ async function abrirMisa(id, tocar = true) {
   }
   if (!m || !cuantas(m)) return avisar("Ese cancionero no existe o todavía no tiene canciones.");
   st.cola = colaDeMisa(m);
+  marcarMisaGuardada(m);
   ordenDe = null;
   colaHash = location.hash;
   if (modos.aleatorio) avisar("En misa se reproduce en orden.");
@@ -1435,7 +1614,9 @@ function colaPropia(cola) {
   colaHash = "";
   st.cola = cola;
   ordenDe = null;
+  misaFirma = "";
   pintarModos();
+  pintarGuardarMisa();
 }
 
 function guardarSonando(desde) {
@@ -1474,6 +1655,7 @@ function recuperarSonando(s) {
     ordenDe = st.cola;
   }
   reproducir(s.indice, false, s.segundo || 0);
+  recordarMisaGuardada(s.cola);
   avisar(`Seguís en «${s.cola.nombre}»: tocá ▶ abajo para continuar.`);
 }
 
@@ -1713,7 +1895,7 @@ function pasoKaraoke() {
 }
 
 // ============ TONO DE LA CANCIÓN QUE SUENA ============
-// Se cambia solo en este equipo (la cola, Sonando guardado y la lista propia); el cancionero del servidor no se toca.
+// En una lista propia queda en este equipo. En un cancionero de misa, «Guardar cambios» lo deja en la celebración.
 // item.tonoBase guarda el tono con que llegó para volver con «Tono original».
 const nombreTono = (idx, menor) => spell(idx, keyPrefersFlats(idx, menor), true) + (menor ? "m" : "");
 
@@ -1725,6 +1907,8 @@ function pintarTono(item) {
   $("#rp-tono-nombre").textContent = nombreTono(tonoSonando.actual, tonoSonando.menor);
   const cambiado = item.tonoBase != null && (item.desplazamiento || 0) !== item.tonoBase;
   $("#rp-tono-original").hidden = $("#rp-tono-nota").hidden = !cambiado;
+  if (cambiado) $("#rp-tono-nota").textContent = hayCambiosMisa() ? "Cambios sin guardar en la celebración" : "Tono cambiado en este equipo";
+  pintarGuardarMisa();
 }
 
 function cambiarTono(paso) {
@@ -1757,6 +1941,7 @@ function aplicarTono(item, d) {
   guardarSonando();
   repintarLetra(item);
   pintarBotonEditor();
+  pintarGuardarMisa();
   if (remoto?.listo) ordenTv("tono", { indice: st.indice, cancionId: item.cancionId, desplazamiento: item.desplazamiento });
 }
 
@@ -1842,6 +2027,7 @@ function pintarCola() {
   }).join("");
   centrarCola();
   pintarPieCola();
+  pintarGuardarMisa();
 }
 
 // Los audios de la Biblioteca que van a sonar (el elegido de cada canción, o el primero propio)
@@ -2007,6 +2193,7 @@ async function cambiarEnMisa(c, it, id) {
   inicioViejo = true;
   guardar("mc-reproducir", JSON.stringify({ ...r.misa, t: Date.now() }));
   Object.assign(it, { mi, ci });
+  return r.misa;
 }
 
 async function cambiarEnCola(i) {
@@ -2027,7 +2214,7 @@ async function cambiarEnCola(i) {
   if (esMisa && puedeEditar(c.comunidad)) {
     try {
       avisar("Guardando el cambio en el cancionero…");
-      await cambiarEnMisa(c, it, id);
+      marcarMisaGuardada(await cambiarEnMisa(c, it, id));
       aviso = `Cambiada en «${c.nombre}» para todos.`;
     } catch (e) {
       if (!confirm(`No se pudo guardar en el cancionero (${e.message}).\n\n¿Cambiar «${vieja}» solo en este equipo?`)) return;
@@ -2072,6 +2259,7 @@ async function quitarDeMisa(c, it) {
   st.misas = null;
   inicioViejo = true;
   guardar("mc-reproducir", JSON.stringify({ ...r.misa, t: Date.now() }));
+  return r.misa;
 }
 
 async function quitarEnCola(i) {
@@ -2087,7 +2275,7 @@ async function quitarEnCola(i) {
   if (esMisa && puedeEditar(c.comunidad)) {
     try {
       avisar("Quitando del cancionero…");
-      await quitarDeMisa(c, it);
+      marcarMisaGuardada(await quitarDeMisa(c, it));
       aviso = `Quitada de «${c.nombre}» para todos.`;
     } catch (e) {
       if (!confirm(`No se pudo guardar en el cancionero (${e.message}).\n\n¿Quitarla solo en este equipo?`)) return;
@@ -3589,6 +3777,7 @@ function conectar() {
   $("#rp-tono-menos").addEventListener("click", () => cambiarTono(-1));
   $("#rp-tono-mas").addEventListener("click", () => cambiarTono(1));
   $("#rp-tono-original").addEventListener("click", restaurarTono);
+  $("#rp-guardar-misa").addEventListener("click", guardarCambiosMisa);
   for (const [id, d] of [["#rp-menos", -2], ["#rp-mas", 2], ["#rp-cfg-menos", -2], ["#rp-cfg-mas", 2]]) $(id).addEventListener("click", () => tam(d));
   for (const id of ["#rp-colores", "#rp-config-menu"]) $(id).addEventListener("click", () => {
     pintarAviso();
