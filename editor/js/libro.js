@@ -27,7 +27,8 @@ const libro = {
   canciones: [], todas: [], parroquia: null, gracias: null, misas: [], lit: null,
   resena: '', impresor: '', ejemplar: null, fecha: '',
   comunidad: '', repertorio: 'completa', sugerencias: true, anio: 0,
-  marcadas: new Set(), filtro: '', avisoRepertorio: '', anexo: null, anexoError: ''
+  marcadas: new Set(), filtro: '', avisoRepertorio: '', anexo: null, anexoError: '',
+  gruposAbiertos: new Set(), anexoPendiente: false
 };
 
 function libroApi() {
@@ -254,6 +255,13 @@ function idsHabitualesLibro() {
   return ids;
 }
 
+function textoAvisoMarcasLibro() {
+  const n = libro.marcadas.size;
+  if (!n) return 'No hay canciones marcadas. Abre una carpeta o busca una canción para marcarla.';
+  return n + (n === 1 ? ' canción marcada' : ' canciones marcadas') +
+    ' para este libro. Abre una carpeta o busca una canción para marcar o desmarcar.';
+}
+
 function marcarHabitualesLibro() {
   const hab = idsHabitualesLibro();
   const enLibro = new Set((libro.todas || []).map(c => c.id));
@@ -264,7 +272,8 @@ function marcarHabitualesLibro() {
   } else if (!n) {
     libro.avisoRepertorio = 'Los cancioneros anteriores no tienen cantos con letra en la Biblioteca. Marca las canciones a mano.';
   } else {
-    libro.avisoRepertorio = 'Se marcaron ' + n + (n === 1 ? ' canción' : ' canciones') + ' de los cancioneros anteriores. Puedes desmarcar o sumar otras.';
+    libro.avisoRepertorio = 'Se marcaron ' + n + (n === 1 ? ' canción' : ' canciones') +
+      ' de los cancioneros anteriores. Abre una carpeta o busca una canción para desmarcar o sumar otras.';
   }
 }
 
@@ -341,7 +350,9 @@ function tituloDiaLibro(iso, nombre) {
   return dia.charAt(0).toUpperCase() + dia.slice(1) + ' · ' + nombre;
 }
 
+let anexoLibroN = 0;
 async function prepararAnexoLibro() {
+  const gen = ++anexoLibroN;
   libro.anexo = null;
   libro.anexoError = '';
   if (!libro.sugerencias) return;
@@ -351,6 +362,7 @@ async function prepararAnexoLibro() {
   }
   try {
     const lit = await asegurarLiturgiaLibro();
+    if (gen !== anexoLibroN) return;
     const anio = +libro.anio || anioSugeridoLibro();
     const dias = lit.calendarioLiturgico(anio + '-01-01', diasDelAnioLibro(anio));
     const biblioteca = bibliotecaParaSugerir();
@@ -359,7 +371,10 @@ async function prepararAnexoLibro() {
     const filas = [];
     let mes = '';
     const usadasMes = new Set();
+    let paso = 0;
     for (const dia of dias) {
+      if (gen !== anexoLibroN) return;
+      if (++paso % 18 === 0) await new Promise(r => setTimeout(r, 0));
       const mesDia = dia.fecha.slice(0, 7);
       if (mesDia !== mes) {
         mes = mesDia;
@@ -406,8 +421,10 @@ async function prepararAnexoLibro() {
         filas.push(...filasDeMomentos(momentos, porId));
       }
     }
+    if (gen !== anexoLibroN) return;
     libro.anexo = filas;
   } catch (e) {
+    if (gen !== anexoLibroN) return;
     libro.anexoError = e.message || String(e);
     libro.anexo = [];
   }
@@ -711,11 +728,41 @@ function gruposSelectorLibro(lista) {
 function htmlSelectorCarpetasLibro(lista) {
   const grupos = gruposSelectorLibro(lista);
   if (!grupos.length) return '<p class="hint">No hay canciones con ese nombre.</p>';
-  return `<div class="pv-libro-grupos">${grupos.map(g => `<details class="pv-libro-grupo">
-      <summary>${escapeHtml(g.nombre)} <small>${g.canciones.length}</small></summary>
+  if (!libro.gruposAbiertos) libro.gruposAbiertos = new Set();
+  const buscando = !!libroNorm(libro.filtro);
+  return `<div class="pv-libro-grupos">${grupos.map(g => {
+    const marcadas = g.canciones.filter(c => libro.marcadas.has(c.id)).length;
+    const abierto = buscando || libro.gruposAbiertos.has(g.nombre);
+    return `<details class="pv-libro-grupo" data-grupo="${escapeHtml(g.nombre)}"${abierto ? ' open' : ''}>
+      <summary>
+        <input type="checkbox" data-libro-grupo="${escapeHtml(g.nombre)}"${marcadas === g.canciones.length && g.canciones.length ? ' checked' : ''} title="Marcar o desmarcar esta carpeta" aria-label="Marcar o desmarcar ${escapeHtml(g.nombre)}">
+        ${escapeHtml(g.nombre)} <small>${marcadas} de ${g.canciones.length}</small>
+      </summary>
       <div class="pv-songs">${g.canciones.map(c => `<label data-titulo="${escapeHtml(c.title)}"><input type="checkbox" data-libro-canto="${escapeHtml(c.id)}"${libro.marcadas.has(c.id) ? ' checked' : ''}>
         ${escapeHtml(c.title)}${g.tipo === 'otros' && c.rutaGrupo ? ` <small>${escapeHtml(c.rutaGrupo)}</small>` : ''}</label>`).join('')}</div>
-    </details>`).join('')}</div>`;
+    </details>`;
+  }).join('')}</div>`;
+}
+
+function sincronizarSelectorLibro() {
+  const aviso = document.getElementById('pvLibroAviso');
+  if (aviso) aviso.textContent = libro.avisoRepertorio || textoAvisoMarcasLibro();
+  document.querySelectorAll('.pv-libro-grupo').forEach(g => {
+    const boxes = [...g.querySelectorAll('input[data-libro-canto]')];
+    let n = 0;
+    boxes.forEach(b => {
+      const on = libro.marcadas.has(b.dataset.libroCanto);
+      b.checked = on;
+      if (on) n++;
+    });
+    const small = g.querySelector('summary small');
+    if (small) small.textContent = n + ' de ' + boxes.length;
+    const cab = g.querySelector('input[data-libro-grupo]');
+    if (cab) {
+      cab.checked = boxes.length > 0 && n === boxes.length;
+      cab.indeterminate = n > 0 && n < boxes.length;
+    }
+  });
 }
 
 function armarLibroDocumento() {
@@ -955,13 +1002,14 @@ function libroSideHtml() {
   const repertorio = libro.repertorio === 'habitual'
     ? `<div class="pv-libro-repertorio">
         <input type="search" data-libro="filtro" value="${escapeHtml(libro.filtro)}" placeholder="Buscar una canción">
+        <span class="hint">Abre una carpeta o busca una canción para marcarla o desmarcarla, también las de Otros.</span>
         ${htmlSelectorCarpetasLibro(lista)}
         <div class="pv-row">
           <button type="button" class="btn small" data-pv="libroHabituales">Las habituales</button>
           <button type="button" class="btn small" data-pv="libroTodasMarcas">Todas</button>
           <button type="button" class="btn small" data-pv="libroNinguna">Ninguna</button>
         </div>
-        <span class="hint">${escapeHtml(libro.avisoRepertorio || (libro.marcadas.size + ' canciones marcadas para este libro.'))}</span>
+        <span class="hint" id="pvLibroAviso">${escapeHtml(libro.avisoRepertorio || textoAvisoMarcasLibro())}</span>
       </div>`
     : '';
   return `<div class="pv-group"><b>Libro de la Biblioteca</b>

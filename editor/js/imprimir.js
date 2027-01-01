@@ -472,7 +472,8 @@ function buildPreview() {
       pvRefresh();
       return;
     }
-    if (pv.mode === 'libro' && (t.dataset.libro || t.dataset.libroCanto || t.name === 'libroRepertorio')) {
+    if (pv.mode === 'libro' && t.dataset.libro === 'filtro') return;
+    if (pv.mode === 'libro' && (t.dataset.libro || t.dataset.libroCanto || t.dataset.libroGrupo || t.name === 'libroRepertorio')) {
       cambiarOpcionLibro(t);
       return;
     }
@@ -497,13 +498,21 @@ function buildPreview() {
     }
   });
   root.addEventListener('click', e => {
+    if (e.target.closest('[data-libro-grupo]')) e.stopPropagation();
     const b = e.target.closest('[data-pv]');
     if (b) { pvCommand(b.dataset.pv); return; }
     const item = e.target.closest('#pvSheets .pv-item');
     if (!item) return;
     clearTimeout(pv.clickTimer);
     pv.clickTimer = setTimeout(() => toggleBreak(item.dataset.bid), 260);
-  });
+  }, true);
+  root.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d.classList?.contains('pv-libro-grupo') || !d.dataset.grupo) return;
+    if (!libro.gruposAbiertos) libro.gruposAbiertos = new Set();
+    if (d.open) libro.gruposAbiertos.add(d.dataset.grupo);
+    else libro.gruposAbiertos.delete(d.dataset.grupo);
+  }, true);
   root.addEventListener('dblclick', e => {
     const item = e.target.closest('#pvSheets .pv-item');
     if (!item || !item.dataset.doc) return;
@@ -531,7 +540,18 @@ if (document.body) aplicarTinta(); else document.addEventListener('DOMContentLoa
 
 function pvRefresh(rebuildSide = false, delay = 0) {
   clearTimeout(pv.timer);
-  if (rebuildSide) $('#pvSide').innerHTML = pvSideHtml();
+  if (rebuildSide) {
+    const gruposY = document.querySelector('.pv-libro-grupos')?.scrollTop || 0;
+    const sideY = $('#pvSide')?.scrollTop || 0;
+    $('#pvSide').innerHTML = pvSideHtml();
+    if (pv.mode === 'libro') {
+      sincronizarSelectorLibro();
+      if (libro.filtro) filtrarSelectorLibro($('#pvSide .pv-libro-repertorio'));
+      const grupos = document.querySelector('.pv-libro-grupos');
+      if (grupos) grupos.scrollTop = gruposY;
+      if ($('#pvSide')) $('#pvSide').scrollTop = sideY;
+    }
+  }
   const run = () => {
     if (pv.mode === 'libro' && !libro.listo && !libro.error) {
       $('#pvSheets').innerHTML = '<p class="pv-empty">Preparando el libro…</p>';
@@ -559,19 +579,56 @@ async function abrirLibro() {
   if (pv.mode === 'libro' && pv.el && !pv.el.hidden) pvRefresh(true);
 }
 
-let libroCambioN = 0;
-async function cambiarOpcionLibro(t) {
+let libroCambioN = 0, libroVistaTimer = 0;
+function marcarCancionesLibro(ids, checked) {
+  ids.forEach(id => { if (checked) libro.marcadas.add(id); else libro.marcadas.delete(id); });
+  libro.avisoRepertorio = textoAvisoMarcasLibro();
+  sincronizarSelectorLibro();
+}
+
+function programarVistaLibro() {
+  libro.anexoPendiente = true;
+  aplicarSeleccionLibro();
+  const st = $('#pvStatus');
+  if (st) st.innerHTML = '<p>Actualizando el libro…</p>';
+  clearTimeout(libroVistaTimer);
   const n = ++libroCambioN;
-  libroCambioOpciones();
-  if (t.dataset.libroCanto) {
-    t.checked ? libro.marcadas.add(t.dataset.libroCanto) : libro.marcadas.delete(t.dataset.libroCanto);
-    t.closest('.pv-libro-repertorio')?.querySelectorAll(`[data-libro-canto="${CSS.escape(t.dataset.libroCanto)}"]`)
-      .forEach(box => { box.checked = t.checked; });
-    libro.avisoRepertorio = libro.marcadas.size + (libro.marcadas.size === 1 ? ' canción marcada' : ' canciones marcadas') + ' para este libro.';
+  libroVistaTimer = setTimeout(async () => {
     await actualizarLibroImpreso();
-    if (n === libroCambioN) pvRefresh(false);
+    if (n !== libroCambioN) return;
+    libro.anexoPendiente = false;
+    if (pv.mode === 'libro' && pv.el && !pv.el.hidden) pvRefresh(false);
+  }, 280);
+}
+
+async function asegurarLibroActualizado() {
+  clearTimeout(libroVistaTimer);
+  aplicarSeleccionLibro();
+  if (libro.sugerencias && (libro.anexoPendiente || !libro.anexo)) await prepararAnexoLibro();
+  libro.anexoPendiente = false;
+}
+
+async function cambiarOpcionLibro(t) {
+  libroCambioOpciones();
+  if (t.dataset.libro === 'filtro') return;
+  if (t.dataset.libroCanto) {
+    marcarCancionesLibro([t.dataset.libroCanto], t.checked);
+    programarVistaLibro();
     return;
   }
+  if (t.dataset.libroGrupo) {
+    const grupo = t.closest('.pv-libro-grupo');
+    const ids = [...(grupo?.querySelectorAll('[data-libro-canto]') || [])].map(b => b.dataset.libroCanto);
+    marcarCancionesLibro(ids, t.checked);
+    if (grupo) {
+      grupo.open = true;
+      if (!libro.gruposAbiertos) libro.gruposAbiertos = new Set();
+      libro.gruposAbiertos.add(grupo.dataset.grupo);
+    }
+    programarVistaLibro();
+    return;
+  }
+  const n = ++libroCambioN;
   if (t.name === 'libroRepertorio') {
     libro.repertorio = t.value;
     if (libro.repertorio === 'habitual') marcarHabitualesLibro();
@@ -615,17 +672,23 @@ function pvCommand(cmd) {
     case 'noPrint': return noImprimirLibro();
     case 'libroHabituales':
       libroCambioOpciones(); marcarHabitualesLibro();
-      return actualizarLibroImpreso().then(() => pvRefresh(true));
+      sincronizarSelectorLibro();
+      programarVistaLibro();
+      return;
     case 'libroTodasMarcas':
       libroCambioOpciones();
       libro.marcadas = new Set((libro.todas || []).map(c => c.id));
-      libro.avisoRepertorio = libro.marcadas.size + ' canciones marcadas para este libro.';
-      return actualizarLibroImpreso().then(() => pvRefresh(true));
+      libro.avisoRepertorio = textoAvisoMarcasLibro();
+      sincronizarSelectorLibro();
+      programarVistaLibro();
+      return;
     case 'libroNinguna':
       libroCambioOpciones();
       libro.marcadas = new Set();
-      libro.avisoRepertorio = 'No hay canciones marcadas.';
-      return actualizarLibroImpreso().then(() => pvRefresh(true));
+      libro.avisoRepertorio = textoAvisoMarcasLibro();
+      sincronizarSelectorLibro();
+      programarVistaLibro();
+      return;
     case 'all': docs.forEach(d => pv.selected.add(d.id)); return pvRefresh(true);
     case 'none': pv.selected.clear(); return pvRefresh(true);
     case 'clearBreaks': pv.breaks.clear(); return pvRefresh(true);
@@ -674,9 +737,8 @@ function filtrarSelectorLibro(root) {
 
 async function exportarLibroDesdePreview() {
   if (libro.cargando || !libro.listo) { toast('El libro todavía se está preparando'); return; }
-  aplicarSeleccionLibro();
+  await asegurarLibroActualizado();
   if (!libro.canciones.length) { toast('Marca al menos una canción para exportar el libro'); return; }
-  if (libro.sugerencias) await prepararAnexoLibro();
   if (typeof saveLibroDoc !== 'function') { toast('No se pudo armar el archivo'); return; }
   return saveLibroDoc(pv.exportar);
 }
@@ -708,6 +770,7 @@ function closePrintPreview() {
 
 async function printFromPreview() {
   if (pv.mode === 'libro') {
+    await asegurarLibroActualizado();
     if (!libro.canciones.length) { toast('Marca al menos una canción para imprimir el libro'); return; }
     try {
       await registrarEjemplarLibro();
